@@ -70,8 +70,35 @@ db.local</code></pre>
   </section>
   <section class="quiz" id="quiz">
       <h2>Quiz</h2>
-      <p class="sub">The two questions from the video. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <p class="sub">10 questions: 2 from the video and 8 new ones. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
       <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <p class="sub">Do it yourself, without the video. Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/env-variables/practice">practice folder</a> and run <code>sh start.sh</code> — it opens a throwaway container (podman or docker), nothing touches your system.</p>
+    <pre><code>PRACTICE — lesson 19: environment variables
+-------------------------------------------
+/usr/local/bin/show-config prints what it gets from its
+environment. Two scripts in /work start it, and both are
+broken. Look first:
+    cat /work/settings.env /work/run.sh /work/admin.sh
+    bash /work/run.sh
+    bash /work/admin.sh
+
+1. run.sh loads settings.env, but show-config prints an
+   empty REGION and LOG_LEVEL. Fix run.sh so the program
+   gets every variable from the file.
+   Don't edit settings.env.
+2. admin.sh starts show-config as the user app, with sudo.
+   Fix it so app gets REGION, but NOT API_TOKEN.
+   Keep both export lines in admin.sh.
+
+(nano is installed: nano /work/run.sh)
+
+Check: sh /practice/check.sh
+Answer: /practice/solution.md
+Start over: sh /practice/setup.sh</code></pre>
+    <p class="sub">Inside, <code>sh check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/env-variables/practice/solution.md">solution.md</a> — but try first.</p>
   </section>
 
   <section>
@@ -87,7 +114,7 @@ db.local</code></pre>
   <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
 </div></footer>
 
-<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "I ran source app.env, but my script still doesn't see DB_HOST. Why?", "opts": ["The file must be called .env", "The variables aren't exported. Use set -a before source", "Scripts can't read variables"], "a": 1, "expl": "Sourcing sets shell variables only. set -a exports everything assigned while it's on.", "ch": "Quick check", "anchor": "ch-7", "t": null}, {"type": "choice", "kind": "video", "q": "sudo printenv DB_HOST prints nothing. How do I keep just that variable?", "opts": ["sudo -s printenv DB_HOST", "sudo --preserve-env=DB_HOST printenv DB_HOST", "export DB_HOST twice"], "a": 1, "expl": "Sudo resets the environment. --preserve-env with a name lets exactly that variable through.", "ch": "Quick check", "anchor": "ch-7", "t": null}]</script>
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "I ran source app.env, but my script still doesn't see DB_HOST. Why?", "expl": "Sourcing sets shell variables only. `set -a` exports everything assigned while it's on.", "ch": ".env files: the source trap", "anchor": "ch-5", "t": 116, "opts": ["The file must be called .env", "The variables aren't exported. Use set -a before source", "Scripts can't read variables"], "a": 1}, {"type": "choice", "kind": "video", "q": "sudo printenv DB_HOST prints nothing. How do I keep just that variable?", "expl": "Sudo resets the environment. `--preserve-env` with a name lets exactly that variable through.", "ch": "Why sudo drops your variables", "anchor": "ch-6", "t": 145, "opts": ["sudo -s printenv DB_HOST", "sudo --preserve-env=DB_HOST printenv DB_HOST", "export DB_HOST twice"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "You typed `GREETING=hello`, but a child process doesn't see it. Type the command that passes GREETING to child processes.", "expl": "A plain assignment stays in the current shell. `export` marks the variable, so every program started from this shell gets a copy.", "ch": "Shell variable or environment variable?", "anchor": "ch-2", "t": 31, "answers": ["export GREETING", "export GREETING=hello", "export GREETING=\"hello\"", "declare -x GREETING"]}, {"type": "choice", "kind": "output", "q": "What does this print?", "expl": "An assignment written in front of a command exists only for that one command. The child gets it, and your shell stays clean.", "ch": "Just for one command", "anchor": "ch-3", "t": 58, "opts": ["child: [hi]\\nshell: [hi]", "child: [hi]\\nshell: []", "child: []\\nshell: []"], "a": 1, "show": "GREETING=hi bash -c 'echo \"child: [$GREETING]\"'; echo \"shell: [$GREETING]\""}, {"type": "choice", "kind": "trap", "q": "You want to print hi, so you type `GREETING=hi echo \"[$GREETING]\"`. GREETING was not set before. What do you get?", "expl": "Your shell replaces `$GREETING` with its value (empty) before the command starts. The assignment exists only inside echo, and echo never looks at it.", "ch": "Just for one command", "anchor": "ch-3", "t": 58, "opts": ["[hi]", "[]", "An error: GREETING is not a command"], "a": 1}, {"type": "choice", "kind": "choice", "q": "You run `A1=x` and then `export B1=y`. Which of the two does `env` list?", "expl": "`env` with no arguments prints the environment, and that holds exported variables only. A1 is a shell variable, so it's missing.", "ch": "Inspect the environment with env", "anchor": "ch-4", "t": 86, "opts": ["Both A1 and B1", "Only B1, because env prints exported variables only", "Neither: env shows only system variables like HOME"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "Type the command that runs `printenv` with an empty environment.", "expl": "`env -i` starts a program with an empty environment, so printenv has nothing to print. It's a quick test of what a program really needs.", "ch": "Inspect the environment with env", "anchor": "ch-4", "t": 86, "answers": ["env -i printenv", "env - printenv", "env --ignore-environment printenv"]}, {"type": "cmd", "kind": "cmd", "q": "Type one line that loads `app.env` so that child processes get its variables too, and turns the automatic export off again.", "expl": "`set -a` exports every variable assigned while it's on, so the plain lines in the file become environment variables. `set +a` turns it off.", "ch": ".env files: the source trap", "anchor": "ch-5", "t": 116, "answers": ["set -a; source app.env; set +a", "set -a; . app.env; set +a", "set -a; source ./app.env; set +a", "set -a && source app.env && set +a", "set -o allexport; source app.env; set +o allexport"]}, {"type": "choice", "kind": "choice", "q": "You run `set -a; source app.env; set +a` and then `NEW=1`. What does a child process see?", "expl": "Only variables assigned between `set -a` and `set +a` are exported. NEW came later, so it's a plain shell variable.", "ch": ".env files: the source trap", "anchor": "ch-5", "t": 116, "opts": ["DB_PORT and NEW", "DB_PORT, but not NEW: `set +a` turned the automatic export off", "Neither of them"], "a": 1}, {"type": "choice", "kind": "choice", "q": "DB_HOST and QTOKEN are both exported. What does `sudo -E` pass on, compared with `sudo --preserve-env=DB_HOST`?", "expl": "Plain `-E` keeps the whole environment, including things you never meant to give to root. With a name, only that variable gets through.", "ch": "Why sudo drops your variables", "anchor": "ch-6", "t": 145, "opts": ["The same: both pass only DB_HOST", "`-E` passes both variables; the named form passes only DB_HOST", "`-E` passes nothing; it only prints the environment"], "a": 1}]</script>
 <script src="../../sp.js"></script>
 <script>
 (function(){
