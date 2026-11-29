@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git branches without fear: create, switch, merge, delete, and recover a deleted branch — ShellProven</title>
+<meta name="description" content="Work with Git branches without fear: create and switch with git switch -c, see branches in a graph, merge with a fast-forward and with a merge commit, understand why git branch -d refuses to delete an unmerged branch, and get a branch back after a forced delete with the reflog.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Git branches without fear: create, switch, merge, delete, and recover a deleted branch — ShellProven">
+<meta property="og:description" content="Work with Git branches without fear: create and switch with git switch -c, see branches in a graph, merge with a fast-forward and with a merge commit, understand why git branch -d refuses to delete an unmerged branch, and get a branch back after a forced delete with the reflog.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/git-branches" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 21 · tested on Debian 13</span>
+    <h1>Git branches without fear: create, switch, merge, delete, and recover a deleted branch</h1>
+    <p class="sub">Work with Git branches without fear: create and switch with git switch -c, see branches in a graph, merge with a fast-forward and with a merge commit, understand why git branch -d refuses to delete an unmerged branch, and get a branch back after a forced delete with the reflog.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/git-branches">terminal-tutorials/git-branches</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># Create and switch: git switch -c</span>
+$ git switch -c feature/login
+Switched to a new branch 'feature/login'
+$ echo "login form" &gt; login.txt &amp;&amp; git add login.txt &amp;&amp; git commit -qm "Add login form" &amp;&amp; git log --oneline --decorate --all --graph
+* f2ad00c (HEAD -&gt; feature/login) Add login form
+* fcc1e4f (main) First version
+
+<span class="ch" id="ch-3"># Merge: fast-forward</span>
+$ git switch main &amp;&amp; git merge feature/login
+Switched to branch 'main'
+Updating fcc1e4f..f2ad00c
+Fast-forward
+ login.txt | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 login.txt
+
+<span class="ch" id="ch-4"># Merge: a real merge commit</span>
+$ git switch -c feature/search &amp;&amp; echo "search box" &gt; search.txt &amp;&amp; git add . &amp;&amp; git commit -qm "Add search box"
+Switched to a new branch 'feature/search'
+$ git switch main &amp;&amp; echo "v2" &gt; app.txt &amp;&amp; git commit -qam "Update app to v2"
+Switched to branch 'main'
+$ git merge --no-edit feature/search &amp;&amp; git log --oneline --decorate --graph
+Merge made by the 'ort' strategy.
+ search.txt | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 search.txt
+*   eb7698e (HEAD -&gt; main) Merge branch 'feature/search'
+|\  
+| * eeb4ef6 (feature/search) Add search box
+* | 747dc4d Update app to v2
+|/  
+* f2ad00c (feature/login) Add login form
+* fcc1e4f First version
+
+<span class="ch" id="ch-5"># Delete: -d refuses, -D forces</span>
+$ git branch -d feature/login feature/search
+Deleted branch feature/login (was f2ad00c).
+Deleted branch feature/search (was eeb4ef6).
+$ git switch -c experiment &amp;&amp; echo "risky idea" &gt; idea.txt &amp;&amp; git add . &amp;&amp; git commit -qm "Try a new idea" &amp;&amp; git switch main
+Switched to a new branch 'experiment'
+Switched to branch 'main'
+$ git branch -d experiment
+error: the branch 'experiment' is not fully merged
+hint: If you are sure you want to delete it, run 'git branch -D experiment'
+hint: Disable this message with "git config advice.forceDeleteBranch false"
+$ git branch -D experiment
+Deleted branch experiment (was 6cc69eb).
+
+<span class="ch" id="ch-6"># Recover a deleted branch with the reflog</span>
+$ git log -g --oneline --grep="new idea"
+6cc69eb HEAD@{1}: commit: Try a new idea
+$ git branch experiment $(git log -g --format=%h --grep="new idea" -1) &amp;&amp; git log --oneline experiment -2
+6cc69eb Try a new idea
+eb7698e Merge branch 'feature/search'</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">10 questions: 2 from the video and 8 new ones. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <p class="sub">Do it yourself, without the video. Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/git-branches/practice">practice folder</a> and run <code>sh start.sh</code> — it opens a throwaway container (podman or docker), nothing touches your system.</p>
+    <pre><code>PRACTICE — lesson 21: Git branches without fear
+-----------------------------------------------
+/work/site is a small website repository. You're on main.
+Oops: a minute ago you ran `git branch -D dark-mode` by accident.
+That branch had two unmerged commits ("Start dark theme" and
+"Finish dark theme colors") and it is not finished yet.
+
+1. Get the branch dark-mode back, with BOTH of its commits.
+   Don't merge it into main.
+2. Merge feature/contact into main (main has a new commit of its
+   own too). Then delete every branch that is fully merged into
+   main, and only those. Careful: dark-mode must survive the
+   clean-up. Let git tell you what is safe to delete.
+
+Check: sh /practice/check.sh     Answer: /practice/solution.md</code></pre>
+    <p class="sub">Inside, <code>sh check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/git-branches/practice/solution.md">solution.md</a> — but try first.</p>
+  </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "git branch -d says the branch is not fully merged. What does that mean?", "expl": "Deleting it would drop work that exists nowhere else. Merge it first, or use capital `-D` only if you're sure.", "ch": "Delete: -d refuses, -D forces", "anchor": "ch-5", "t": 97, "opts": ["It has commits that are not merged into your current branch", "The branch is corrupted", "Someone else is using the branch"], "a": 0}, {"type": "choice", "kind": "video", "q": "I deleted a branch with git branch -D. How do I get it back?", "expl": "A branch is only a name. The reflog still knows the commit, so you recreate the name there.", "ch": "Recover a deleted branch with the reflog", "anchor": "ch-6", "t": 133, "opts": ["It is gone for good", "Find the commit in the reflog, then git branch name <commit>", "git undo branch"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "You're on `main`. Type one command that creates a new branch called `fix/typo` and switches to it.", "expl": "`git switch -c` (or the older `git checkout -b`) creates the branch and moves you onto it. Plain `git branch name` only creates it, and you stay on main.", "ch": "Create and switch: git switch -c", "anchor": "ch-2", "t": 28, "answers": ["git switch -c fix/typo", "git checkout -b fix/typo", "git switch --create fix/typo"]}, {"type": "choice", "kind": "choice", "q": "You commit on `feature/login`. What happens to `main`?", "expl": "A branch is a label that moves only when you commit on it. Main stays where it was until you merge.", "ch": "Create and switch: git switch -c", "anchor": "ch-2", "t": 28, "opts": ["main gets the same commit too", "Nothing: main still points at its old commit", "main is deleted until you merge"], "a": 1}, {"type": "choice", "kind": "output", "q": "`main` has no new commits since `feature/login` was created. On main you run this. What does the second line say?", "expl": "Main had nothing new, so Git just moves the main label forward. No merge commit is created.", "ch": "Merge: fast-forward", "anchor": "ch-3", "t": 57, "opts": ["Fast-forward", "Merge made by the 'ort' strategy.", "Already up to date."], "a": 0, "show": "git merge feature/login | sed -n 2p"}, {"type": "choice", "kind": "choice", "q": "You committed on `main` and on `feature/search`, then ran `git merge feature/search` on main. What is special about the new commit?", "expl": "When both sides moved on, a fast-forward is impossible, so Git creates a merge commit that joins the two lines.", "ch": "Merge: a real merge commit", "anchor": "ch-4", "t": 73, "opts": ["It has no parent", "It has two parents: the tip of main and the tip of feature/search", "It replaces the commits of feature/search"], "a": 1}, {"type": "choice", "kind": "trap", "q": "`git branch -d experiment` refused: not fully merged. You're not sure if you still need that work. What should you do?", "expl": "The refusal is a safety net. `git log main..experiment` lists the commits that exist only on that branch. `-D` (same as `-d -f`) deletes them from the branch list.", "ch": "Delete: -d refuses, -D forces", "anchor": "ch-5", "t": 97, "opts": ["Run `git branch -D experiment`, the warning is just noise", "Check what's on it first with `git log main..experiment`, then merge it or decide to delete", "Run `git branch -d -f experiment` to skip the check without losing anything"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "Branches `feature/login` and `feature/search` are already merged into main. Type the safe command that deletes both (and would refuse if they weren't merged).", "expl": "Lowercase `-d` (`--delete`) deletes merged branches and refuses unmerged ones. Capital `-D` would delete anything you name.", "ch": "Delete: -d refuses, -D forces", "anchor": "ch-5", "t": 97, "answers": ["git branch -d feature/login feature/search", "git branch --delete feature/login feature/search"]}, {"type": "cmd", "kind": "cmd", "q": "You force-deleted `experiment`; its last commit is \"Try a new idea\". Type a command that searches the reflog for that commit by its message.", "expl": "`-g` (`--walk-reflogs`) walks the reflog instead of the current history. Without it, `git log` only searches commits reachable from your branch, and the deleted one isn't.", "ch": "Recover a deleted branch with the reflog", "anchor": "ch-6", "t": 133, "answers": ["git log -g --oneline --grep=\"new idea\"", "git log -g --oneline --grep=\"Try a new idea\"", "git log --walk-reflogs --oneline --grep=\"new idea\"", "git log -g --oneline --grep='new idea'"]}, {"type": "choice", "kind": "output", "q": "After `git branch -D experiment`, you run this. What does it print?", "expl": "The commit was still there; the reflog gave its hash, and `git branch` put the name back on it, history included.", "ch": "Recover a deleted branch with the reflog", "anchor": "ch-6", "t": 133, "opts": ["Try a new idea\\nFirst version", "First version", "fatal: not a valid object name"], "a": 0, "show": "git branch experiment $(git log -g --format=%h --grep=\"new idea\" -1) && git log --format=%s experiment -2"}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'git-branches', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
