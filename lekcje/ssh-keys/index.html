@@ -94,8 +94,35 @@ key login still works</code></pre>
   </section>
   <section class="quiz" id="quiz">
       <h2>Quiz</h2>
-      <p class="sub">The two questions from the video. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <p class="sub">10 questions: 2 from the video and 8 new ones. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
       <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <p class="sub">Do it yourself, without the video. Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/ssh-keys/practice">practice folder</a> and run <code>sh start.sh</code> — it opens a throwaway container (podman or docker), nothing touches your system.</p>
+    <pre><code>PRACTICE — lesson 08: SSH keys from scratch
+-------------------------------------------
+sshd runs in this container. You are root and you have
+no key yet. The account on the server is robot.
+Somebody else's key (old-laptop) is already installed
+for robot. Keep it: that person still needs it.
+(nano is installed. Nothing leaves the container.)
+
+1. Create an ed25519 key in /root/.ssh/id_robot (an
+   empty passphrase is fine here). Add its public key
+   to /home/robot/.ssh/authorized_keys. This should
+   then print robot:
+     ssh -i ~/.ssh/id_robot robot@localhost whoami
+   It won't at first: something on the server side has
+   the wrong permissions. Find it and fix it.
+2. Add an entry named bot to /root/.ssh/config, so that
+   this prints robot, with no other options:
+     ssh bot whoami
+
+Check: sh /practice/check.sh
+Answer: /practice/solution.md
+Start over: sh /practice/setup.sh</code></pre>
+    <p class="sub">Inside, <code>sh check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/ssh-keys/practice/solution.md">solution.md</a> — but try first.</p>
   </section>
 
   <section>
@@ -111,7 +138,7 @@ key login still works</code></pre>
   <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
 </div></footer>
 
-<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "Which file do I give to the server: id_ed25519 or id_ed25519.pub?", "opts": ["id_ed25519", "id_ed25519.pub"], "a": 1, "expl": "The file without an extension is the private key. It never leaves your computer.", "ch": "Quick check", "anchor": "ch-7", "t": null}, {"type": "choice", "kind": "video", "q": "Key login worked yesterday. After someone ran chmod 777 on the home folder, it says Permission denied. Why?", "opts": ["The key expired overnight", "sshd ignores keys that other users could change", "chmod 777 deleted the key"], "a": 1, "expl": "Home, dot s s h and authorized_keys must not be writable by others. Fix the permissions and the key works again.", "ch": "Quick check", "anchor": "ch-7", "t": null}]</script>
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "Which file do I give to the server: id_ed25519 or id_ed25519.pub?", "expl": "The .pub file is the public key: it starts with the key type. The file without an extension is the private key. It never leaves your computer.", "ch": "1. Generate a key", "anchor": "ch-2", "t": 39, "opts": ["id_ed25519", "id_ed25519.pub", "Both files"], "a": 1}, {"type": "choice", "kind": "video", "q": "Key login worked yesterday. After someone ran chmod 777 on the home folder, it says Permission denied. Why?", "expl": "With a home folder that everybody can write to, sshd does not trust authorized_keys. Set the folder back to 700 and the same key works again.", "ch": "3. Why key login suddenly stops working", "anchor": "ch-4", "t": 122, "opts": ["The key expired overnight", "sshd ignores keys that other users could change", "chmod 777 deleted the key"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "Someone ran `chmod 777 /home/deploy` and key login broke. Type the command that sets the folder back: everything for the owner, nothing for anyone else.", "expl": "700 means: the owner may read, write and enter the folder, and nobody else may do anything. With that, sshd accepts the key again.", "ch": "3. Why key login suddenly stops working", "anchor": "ch-4", "t": 122, "answers": ["chmod 700 /home/deploy", "chmod 0700 /home/deploy", "chmod u=rwx,go= /home/deploy"]}, {"type": "cmd", "kind": "cmd", "q": "`~/.ssh/config` has an entry `Host web` with the address, the user and the key. Type the command that runs `whoami` on that server, using the short name.", "expl": "ssh looks up web in ~/.ssh/config and fills in HostName, User and IdentityFile. Plain ssh localhost does not match the entry: it tries to log in as the current user, root, and is refused.", "ch": "4. A shortcut in ~/.ssh/config", "anchor": "ch-5", "t": 176, "answers": ["ssh web whoami", "ssh web 'whoami'"]}, {"type": "choice", "kind": "output", "q": "ssh-keygen has just created the key pair for root. What does this print?", "expl": "The private key is created with mode 600: only you can read it. The public key is 644: everybody may read it, and that's fine.", "ch": "1. Generate a key", "anchor": "ch-2", "t": 39, "opts": ["`644 /root/.ssh/id_ed25519\\n644 /root/.ssh/id_ed25519.pub`", "`600 /root/.ssh/id_ed25519\\n644 /root/.ssh/id_ed25519.pub`", "`644 /root/.ssh/id_ed25519\\n600 /root/.ssh/id_ed25519.pub`"], "a": 1, "show": "stat -c '%a %n' ~/.ssh/id_ed25519 ~/.ssh/id_ed25519.pub"}, {"type": "choice", "kind": "trap", "q": "You write PasswordAuthentication no into a file in sshd_config.d. sshd -t prints nothing, and sshd -T says passwordauthentication no. Are password logins off now?", "expl": "sshd -t and sshd -T read the files on disk, not the running server. Until the reload, the server still offers password. After the reload it offers publickey only.", "ch": "5. Turn off password logins", "anchor": "ch-6", "t": 206, "opts": ["Yes, sshd -T shows what the running server does", "Not yet: the running sshd keeps its old settings until you reload it", "Yes, sshd reads its config again for every login"], "a": 1}, {"type": "choice", "kind": "choice", "q": "In `ssh-keygen -t ed25519 -C \"laptop\"`, what is `-C \"laptop\"` for?", "expl": "The public key is one line: the key type, the key itself, and the comment. The comment does not change how the key works.", "ch": "1. Generate a key", "anchor": "ch-2", "t": 39, "opts": ["It is the passphrase that protects the key", "It is a comment, saved at the end of the public key, to recognize the key later", "It is the name of the server the key is for"], "a": 1}, {"type": "choice", "kind": "choice", "q": "What does ssh-copy-id do with your public key on the server?", "expl": "ssh-copy-id logs in and appends the public key to authorized_keys in the user's .ssh folder. Keys that were already there stay.", "ch": "2. Install the public key on the server", "anchor": "ch-3", "t": 78, "opts": ["It replaces the server's host key with it", "It adds the key as a new line in the user's ~/.ssh/authorized_keys", "It writes the key into /etc/ssh/sshd_config"], "a": 1}, {"type": "choice", "kind": "choice", "q": "What does `-o StrictHostKeyChecking=accept-new` do?", "expl": "A new server is added to known_hosts without a question. If the saved key does not match the server any more, ssh stops with a warning.", "ch": "2. Install the public key on the server", "anchor": "ch-3", "t": 78, "opts": ["It trusts every server, even when its host key has changed", "It saves the host key of a server it sees for the first time, but refuses a server whose saved key has changed", "It creates a new key pair for every new server"], "a": 1}, {"type": "choice", "kind": "choice", "q": "In ~/.ssh/config, what is the difference between Host and HostName?", "expl": "ssh -G shows what ssh will really use for a name: for web it connects to localhost as deploy.", "ch": "4. A shortcut in ~/.ssh/config", "anchor": "ch-5", "t": 176, "opts": ["Host is the real address, HostName is the short name you type", "Host is the short name you type, HostName is the real address ssh connects to", "There is no difference, you can use either one"], "a": 1}]</script>
 <script src="../../sp.js"></script>
 <script>
 (function(){
