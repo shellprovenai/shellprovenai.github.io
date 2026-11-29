@@ -69,9 +69,9 @@
    "slug": "ssh-keys",
    "title": "SSH keys from scratch: generate, install, shortcut with ~/.ssh/config, turn off passwords",
    "youtube_id": "Ng6o-q27tVE",
-   "quiz": 2,
-   "pool": 0,
-   "practice": false
+   "quiz": 10,
+   "pool": 10,
+   "practice": true
   },
   {
    "num": "09",
@@ -168,15 +168,24 @@
    "slug": "env-variables",
    "title": "Environment variables explained: export, .env files, env, and why sudo drops them",
    "youtube_id": "2seKeieSLe0",
-   "quiz": 2,
-   "pool": 0,
-   "practice": false
+   "quiz": 10,
+   "pool": 10,
+   "practice": true
   },
   {
    "num": "20",
    "slug": "curl-api",
    "title": "curl for APIs: headers, JSON bodies, timings, cookies, and the status code trap in scripts",
    "youtube_id": "fttnDWjk6cY",
+   "quiz": 10,
+   "pool": 10,
+   "practice": true
+  },
+  {
+   "num": "21",
+   "slug": "git-branches",
+   "title": "Git branches without fear: create, switch, merge, delete, and recover a deleted branch",
+   "youtube_id": "",
    "quiz": 10,
    "pool": 10,
    "practice": true
