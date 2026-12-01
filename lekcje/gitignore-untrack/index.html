@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>.gitignore not working? Untrack files that are already committed (git rm --cached) — ShellProven</title>
+<meta name="description" content="You added a file to .gitignore and Git still tracks it. See why .gitignore only applies to untracked files, check which rule matches with git check-ignore, stop tracking files and folders with git rm --cached while keeping them on disk, and the two surprises: the secret stays in history, and teammates lose their local copy on the next pull.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content=".gitignore not working? Untrack files that are already committed (git rm --cached) — ShellProven">
+<meta property="og:description" content="You added a file to .gitignore and Git still tracks it. See why .gitignore only applies to untracked files, check which rule matches with git check-ignore, stop tracking files and folders with git rm --cached while keeping them on disk, and the two surprises: the secret stays in history, and teammates lose their local copy on the next pull.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/gitignore-untrack" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 22 · tested on Debian 13</span>
+    <h1>.gitignore not working? Untrack files that are already committed (git rm --cached)</h1>
+    <p class="sub">You added a file to .gitignore and Git still tracks it. See why .gitignore only applies to untracked files, check which rule matches with git check-ignore, stop tracking files and folders with git rm --cached while keeping them on disk, and the two surprises: the secret stays in history, and teammates lose their local copy on the next pull.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/gitignore-untrack">terminal-tutorials/gitignore-untrack</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># The problem</span>
+$ git ls-files
+.env
+app.py
+build/app.bin
+logs/app.log
+$ printf '.env\n*.log\nbuild/\n' &gt; .gitignore &amp;&amp; echo "more" &gt;&gt; logs/app.log &amp;&amp; git status --short
+ M logs/app.log
+?? .gitignore
+
+<span class="ch" id="ch-3"># Why: .gitignore only applies to untracked files</span>
+$ git check-ignore -v --no-index logs/app.log .env build/app.bin
+.gitignore:2:*.log	logs/app.log
+.gitignore:1:.env	.env
+.gitignore:3:build/	build/app.bin
+
+<span class="ch" id="ch-4"># The fix: git rm --cached</span>
+$ git rm -q --cached .env logs/app.log &amp;&amp; git rm -q -r --cached build &amp;&amp; git status --short
+D  .env
+D  build/app.bin
+D  logs/app.log
+?? .gitignore
+$ ls -A &amp;&amp; ls logs build
+.env
+.git
+.gitignore
+app.py
+build
+logs
+build:
+app.bin
+
+logs:
+app.log
+$ git add .gitignore &amp;&amp; git commit -qm "Stop tracking .env, logs and build" &amp;&amp; echo "again" &gt;&gt; logs/app.log &amp;&amp; git status --short &amp;&amp; echo "clean"
+clean
+
+<span class="ch" id="ch-5"># Surprise 1: the secret is still in history</span>
+$ git show HEAD~1:.env
+API_KEY=demo-secret-123
+
+<span class="ch" id="ch-6"># Surprise 2: teammates lose their local copy</span>
+$ cd /lab/teammate &amp;&amp; ls -A &amp;&amp; git pull -q &amp;&amp; ls -A
+.env
+.git
+app.py
+build
+logs
+.git
+.gitignore
+app.py</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">10 questions: 2 from the video and 8 new ones. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <p class="sub">Do it yourself, without the video. Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/gitignore-untrack/practice">practice folder</a> and run <code>sh start.sh</code> — it opens a throwaway container (podman or docker), nothing touches your system.</p>
+    <pre><code>PRACTICE — lesson 22: .gitignore after the fact
+-----------------------------------------------
+/work/site is your clone of a small website. /work/origin.git is the
+shared server, and /work/mate is a teammate who already pulled
+everything. Someone committed things that never belonged in Git:
+config/local.yml (with the database password) and the cache/ folder.
+Git keeps showing cache/ as modified.
+
+1. Make Git ignore config/local.yml and the whole cache/ folder from
+   now on: add rules to .gitignore and stop tracking them. All these
+   files must stay on your disk. Commit and push to origin.
+2. The old password is still in history, so treat it as leaked:
+   change db_password in your config/local.yml to a new value (it
+   must never end up in a commit). Then commit and push an example
+   file config/local.yml.example with the line
+   db_password: CHANGE_ME
+   so your teammate can recreate the file their next pull deletes.
+
+Check: sh /practice/check.sh     Answer: /practice/solution.md</code></pre>
+    <p class="sub">Inside, <code>sh check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/gitignore-untrack/practice/solution.md">solution.md</a> — but try first.</p>
+  </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "I added .env to .gitignore, but git status still shows changes to it. Why?", "expl": "Ignore rules only apply to untracked files. Untrack it first, then the rule works.", "ch": "Why: .gitignore only applies to untracked files", "anchor": "ch-3", "t": 54, "opts": [".gitignore needs a restart of Git", "It is already tracked. Run git rm --cached .env and commit", "The rule needs a leading slash"], "a": 1}, {"type": "choice", "kind": "video", "q": "Does git rm --cached delete the file from my disk?", "expl": "The file stays on disk. Plain `git rm`, without `--cached`, would delete it.", "ch": "The fix: git rm --cached", "anchor": "ch-4", "t": 87, "opts": ["Yes, always", "No, it only removes it from Git's index", "Only on the next commit"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "`.env` is committed by mistake. Type the `git rm` command that stops tracking it but keeps the file on your disk.", "expl": "`--cached` removes the file from the index only. Without it, `git rm` deletes the file from your disk too.", "ch": "The fix: git rm --cached", "anchor": "ch-4", "t": 87, "answers": ["git rm --cached .env", "git rm --cached -- .env", "git rm --cached ./.env"]}, {"type": "cmd", "kind": "cmd", "q": "The whole `build/` folder is committed. Type the command that stops tracking everything in it but keeps the files on disk.", "expl": "For a folder you need `-r` (recursive). Without it, Git refuses: \"not removing 'build' recursively without -r\".", "ch": "The fix: git rm --cached", "anchor": "ch-4", "t": 87, "answers": ["git rm -r --cached build", "git rm --cached -r build", "git rm -r --cached build/", "git rm -r --cached -- build"]}, {"type": "cmd", "kind": "cmd", "q": "`logs/app.log` is tracked, and `.gitignore` contains `*.log`. Type the `git check-ignore` command that shows which rule (file and line) matches it.", "expl": "`-v` prints the matching rule. For a tracked file you need `--no-index`, otherwise Git doesn't even look and prints nothing.", "ch": "Why: .gitignore only applies to untracked files", "anchor": "ch-3", "t": 54, "answers": ["git check-ignore -v --no-index logs/app.log", "git check-ignore --no-index -v logs/app.log", "git check-ignore --verbose --no-index logs/app.log"]}, {"type": "choice", "kind": "output", "q": "The repository has `.env` committed and a new, untracked `.gitignore` with the line `.env`. What does this print?", "expl": "To Git, `.env` is deleted from the repository (staged `D`), even though the file is still on disk. Being ignored now, it doesn't show up as `??`.", "ch": "The fix: git rm --cached", "anchor": "ch-4", "t": 87, "opts": ["D  .env\\n?? .gitignore", "?? .env\\n?? .gitignore", "?? .gitignore"], "a": 0, "show": "git rm -q --cached .env && git status --short"}, {"type": "choice", "kind": "output", "q": "You untracked `.env` with `git rm --cached` and committed “Stop tracking .env”. The first commit was “Initial commit”. What does this print?", "expl": "Both commits touched `.env`: one added it, one removed it. The old commit, with the file inside, stays in history.", "ch": "Surprise 1: the secret is still in history", "anchor": "ch-5", "t": 124, "opts": ["Stop tracking .env\\nInitial commit", "Stop tracking .env", "(nothing: the file is no longer in the repository)"], "a": 0, "show": "git log --format=%s -- .env"}, {"type": "choice", "kind": "trap", "q": "You committed a real API key in `.env`, then ran `git rm --cached .env`, committed and pushed. Is the key safe now?", "expl": "Untracking stops future changes, it doesn't erase the past. Anyone with a clone can run `git show` on the old commit.", "ch": "Surprise 1: the secret is still in history", "anchor": "ch-5", "t": 124, "opts": ["Yes, the file is no longer in the repository", "Yes, once teammates pull, it's gone everywhere", "No: older commits still contain it. Treat it as leaked and change the key"], "a": 2}, {"type": "choice", "kind": "trap", "q": "You push a commit that untracks `.env` with `git rm --cached`. Your teammate has `.env` in their clone. What happens to it on their next `git pull`?", "expl": "To Git, your commit deleted the file, so pull deletes it on their side. Warn the team, and keep an example file like `.env.example` in the repository.", "ch": "Surprise 2: teammates lose their local copy", "anchor": "ch-6", "t": 149, "opts": ["Nothing, pull never touches local files", "Git deletes it from their disk", "It stays on disk, now untracked"], "a": 1}, {"type": "choice", "kind": "choice", "q": "Your `.gitignore` contains `*.log`. Which `.log` files does Git skip?", "expl": "Ignore rules only decide which new, untracked files Git skips. Tracked files keep showing changes until you untrack them.", "ch": "Why: .gitignore only applies to untracked files", "anchor": "ch-3", "t": 54, "opts": ["All of them, including files already committed", "Only untracked ones; committed .log files stay tracked", "Only files created after the next commit"], "a": 1}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'gitignore-untrack', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
