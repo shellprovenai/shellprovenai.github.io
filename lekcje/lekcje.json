@@ -189,6 +189,15 @@
    "quiz": 10,
    "pool": 10,
    "practice": true
+  },
+  {
+   "num": "22",
+   "slug": "gitignore-untrack",
+   "title": ".gitignore not working? Untrack files that are already committed (git rm --cached)",
+   "youtube_id": "",
+   "quiz": 10,
+   "pool": 10,
+   "practice": true
   }
  ]
 }
