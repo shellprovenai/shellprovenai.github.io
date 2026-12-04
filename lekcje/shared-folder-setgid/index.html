@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A shared folder two users can both edit: groups, setgid and umask (without chmod 777) — ShellProven</title>
+<meta name="description" content="Make a folder that two users can both edit, the right way: see why files created by one user can&#x27;t be changed by the other, give the folder a shared group, add the setgid bit so new files inherit the group, set umask 002 so the group can write, fix existing files with find, and the mv trap where a moved file keeps its old group.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="A shared folder two users can both edit: groups, setgid and umask (without chmod 777) — ShellProven">
+<meta property="og:description" content="Make a folder that two users can both edit, the right way: see why files created by one user can&#x27;t be changed by the other, give the folder a shared group, add the setgid bit so new files inherit the group, set umask 002 so the group can write, fix existing files with find, and the mv trap where a moved file keeps its old group.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/shared-folder-setgid" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 24 · tested on Debian 13</span>
+    <h1>A shared folder two users can both edit: groups, setgid and umask (without chmod 777)</h1>
+    <p class="sub">Make a folder that two users can both edit, the right way: see why files created by one user can&#x27;t be changed by the other, give the folder a shared group, add the setgid bit so new files inherit the group, set umask 002 so the group can write, fix existing files with find, and the mv trap where a moved file keeps its old group.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/shared-folder-setgid">terminal-tutorials/shared-folder-setgid</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># The problem</span>
+$ chown alice /srv/site &amp;&amp; su alice -c 'echo "&lt;h1&gt;Home&lt;/h1&gt;" &gt; /srv/site/index.html' &amp;&amp; ls -l /srv/site
+total 4
+-rw-rw-r-- 1 alice alice 14 Nov 22 00:51 index.html
+$ su bob -c 'echo "&lt;p&gt;news&lt;/p&gt;" &gt;&gt; /srv/site/index.html'
+bash: line 1: /srv/site/index.html: Permission denied
+
+<span class="ch" id="ch-3"># Step 1: a shared group on the folder</span>
+$ chgrp web /srv/site &amp;&amp; chmod 775 /srv/site &amp;&amp; ls -ld /srv/site
+drwxrwxr-x 2 alice web 4096 Nov 22 00:51 /srv/site
+$ su alice -c 'touch /srv/site/about.html' &amp;&amp; ls -l /srv/site/about.html
+-rw-rw-r-- 1 alice alice 0 Nov 22 00:51 /srv/site/about.html
+
+<span class="ch" id="ch-4"># Step 2: setgid, new files inherit the group</span>
+$ chmod 2775 /srv/site &amp;&amp; ls -ld /srv/site
+drwxrwsr-x 2 alice web 4096 Nov 22 00:51 /srv/site
+$ su alice -c 'touch /srv/site/contact.html' &amp;&amp; ls -l /srv/site/contact.html
+-rw-rw-r-- 1 alice web 0 Nov 22 00:51 /srv/site/contact.html
+
+<span class="ch" id="ch-5"># Step 3: umask, so the group can write</span>
+$ su alice -c umask; umask
+0002
+0022
+$ su alice -c 'umask 022 &amp;&amp; touch /srv/site/blog.html' &amp;&amp; ls -l /srv/site/blog.html
+-rw-r--r-- 1 alice web 0 Nov 22 00:51 /srv/site/blog.html
+$ su bob -c 'echo "&lt;p&gt;first post&lt;/p&gt;" &gt;&gt; /srv/site/blog.html'
+bash: line 1: /srv/site/blog.html: Permission denied
+$ su alice -c 'umask 002 &amp;&amp; touch /srv/site/news.html' &amp;&amp; su bob -c 'echo "&lt;p&gt;first post&lt;/p&gt;" &gt;&gt; /srv/site/news.html' &amp;&amp; ls -l /srv/site/news.html
+-rw-rw-r-- 1 alice web 18 Nov 22 00:51 /srv/site/news.html
+
+<span class="ch" id="ch-6"># Fix the files that already exist</span>
+$ chgrp -R web /srv/site &amp;&amp; find /srv/site -type d -exec chmod 2775 {} + &amp;&amp; find /srv/site -type f -exec chmod 664 {} + &amp;&amp; ls -l /srv/site
+total 8
+-rw-rw-r-- 1 alice web  0 Nov 22 00:51 about.html
+-rw-rw-r-- 1 alice web  0 Nov 22 00:51 blog.html
+-rw-rw-r-- 1 alice web  0 Nov 22 00:51 contact.html
+-rw-rw-r-- 1 alice web 14 Nov 22 00:51 index.html
+-rw-rw-r-- 1 alice web 18 Nov 22 00:51 news.html
+
+<span class="ch" id="ch-7"># The trap: mv keeps the old group</span>
+$ su alice -c 'umask 002 &amp;&amp; echo "draft" &gt; ~/faq.html &amp;&amp; mv ~/faq.html /srv/site/' &amp;&amp; ls -l /srv/site/faq.html
+-rw-rw-r-- 1 alice alice 6 Nov 22 00:51 /srv/site/faq.html
+$ su bob -c 'echo "edit" &gt;&gt; /srv/site/faq.html'
+bash: line 1: /srv/site/faq.html: Permission denied
+$ chgrp web /srv/site/faq.html &amp;&amp; su bob -c 'echo "edit" &gt;&gt; /srv/site/faq.html' &amp;&amp; ls -l /srv/site/faq.html
+-rw-rw-r-- 1 alice web 11 Nov 22 00:51 /srv/site/faq.html</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">10 questions: 2 from the video and 8 new ones. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <p class="sub">Do it yourself, without the video. Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/shared-folder-setgid/practice">practice folder</a> and run <code>sh start.sh</code> — it opens a throwaway container (podman or docker), nothing touches your system.</p>
+    <pre><code>PRACTICE — lesson 24: a shared folder without 777
+-------------------------------------------------
+kim and leo write the team docs in /work/docs. Both are in the
+group editors, max is not. Right now leo can't change kim's files,
+and new files keep getting their creator's personal group.
+You are root. Don't use 777 or 666, and don't change who owns files.
+
+1. Make /work/docs a real shared folder for the group editors:
+   every folder in it (including /work/docs itself) gets mode 2775,
+   every file gets 664, everything belongs to the group editors.
+   max must not be able to change anything.
+2. kim publishes the daily report with /work/publish.sh (she runs
+   it as herself: sh /work/publish.sh). The report it puts into
+   /work/docs is still not editable by leo, even after part 1.
+   Fix the script so leo can edit the report it publishes.
+   Hint: there are two problems in it.
+
+Check: sh /practice/check.sh     Answer: /practice/solution.md</code></pre>
+    <p class="sub">Inside, <code>sh check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/shared-folder-setgid/practice/solution.md">solution.md</a> — but try first.</p>
+  </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "New files in /srv/site keep getting their creator's personal group. What fixes that?", "expl": "With setgid on a folder, new files inherit the folder's group.", "ch": "Step 2: setgid, new files inherit the group", "anchor": "ch-4", "t": 62, "opts": ["chmod 777 /srv/site", "chmod g+s /srv/site (the setgid bit)", "chown -R root /srv/site"], "a": 1}, {"type": "choice", "kind": "video", "q": "Alice moved a file into the shared folder with mv, and Bob can't edit it. Why?", "expl": "Copy the file instead, or run chgrp with the shared group after moving it.", "ch": "The trap: mv keeps the old group", "anchor": "ch-7", "t": 167, "opts": ["Bob's password expired", "mv keeps the file's old group. setgid only applies to new files", "The folder is full"], "a": 1}, {"type": "choice", "kind": "output", "q": "The folder `/srv/q03` has group `web`. What does this print?", "expl": "The leading 2 is setgid. It shows as an `s` in place of the group's `x`. An `s` in the owner's slot would be setuid, a different bit.", "ch": "Step 2: setgid, new files inherit the group", "anchor": "ch-4", "t": 62, "opts": ["drwxrwxr-x web", "drwxrwsr-x web", "drwsrwxr-x web"], "a": 1, "show": "chmod 2775 /srv/q03 && stat -c '%A %G' /srv/q03"}, {"type": "cmd", "kind": "cmd", "q": "`/srv/q04` is `drwxrwxr-x` with group `web`. Type a `chmod` command that adds the setgid bit, so new files inherit the group.", "expl": "`g+s` adds just the setgid bit. `2775` sets it in numbers: 2 for setgid, then 775. `u+s` is setuid, which does nothing useful on a folder.", "ch": "Step 2: setgid, new files inherit the group", "anchor": "ch-4", "t": 62, "answers": ["chmod g+s /srv/q04", "chmod 2775 /srv/q04", "chmod g+s q04", "chmod 2775 q04/"]}, {"type": "choice", "kind": "choice", "q": "A deploy script runs as alice with umask 022 and creates `blog.html` in the setgid folder. What does Bob get?", "expl": "setgid decides the group, umask decides what the group may do. With 022 the group loses write; use umask 002.", "ch": "Step 3: umask, so the group can write", "anchor": "ch-5", "t": 87, "opts": ["Permission denied when reading: the group is wrong", "The group is `web`, but the file is `-rw-r--r--`, so Bob can read it and can't change it", "Bob can edit it, because the folder is setgid"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "Your shell has umask 022. Type a `umask` command so the files you create from now on are writable by the group (but not by others).", "expl": "umask lists the bits to take away. `002` only takes write away from others, so files become 664 and folders 775. `000` would let everyone write.", "ch": "Step 3: umask, so the group can write", "anchor": "ch-5", "t": 87, "answers": ["umask 002", "umask 0002", "umask 02", "umask u=rwx,g=rwx,o=rx"]}, {"type": "cmd", "kind": "cmd", "q": "`/srv/q07` has subfolders and files. Type a `find` command that sets every folder (and only folders) under `/srv/q07` to mode 2775.", "expl": "`-type d` limits it to folders. Without it, the files would get 2775 too, so they'd be executable and setgid.", "ch": "Fix the files that already exist", "anchor": "ch-6", "t": 140, "answers": ["find /srv/q07 -type d -exec chmod 2775 {} +", "find /srv/q07 -type d -exec chmod 2775 {} \\;", "find /srv/q07 -type d -exec chmod 2775 '{}' +", "find /srv/q07/ -type d -exec chmod 2775 {} +"]}, {"type": "choice", "kind": "choice", "q": "`/srv/site` already has files with group `alice`. You run `chmod g+s /srv/site`. What happens to those existing files?", "expl": "setgid works at creation time. Existing files keep their group until you change it with chgrp.", "ch": "Fix the files that already exist", "anchor": "ch-6", "t": 140, "opts": ["They switch to group `web` right away", "Nothing: setgid only affects files created afterwards, so fix them once with `chgrp -R web`", "They become read-only for alice"], "a": 1}, {"type": "choice", "kind": "trap", "q": "To avoid the mv trap, Alice copies her file with `cp -a ~/faq.html /srv/site/` instead. Which group does the copy get?", "expl": "`-a` means archive: keep mode, owner and group. A plain `cp` creates the file with the folder's group, `cp -a` doesn't.", "ch": "The trap: mv keeps the old group", "anchor": "ch-7", "t": 167, "opts": ["`alice`: `cp -a` keeps the original owner and group, just like mv", "`web`, because every copy is a new file", "`root`, because cp runs with root's group"], "a": 0}, {"type": "cmd", "kind": "cmd", "q": "Alice moved `faq.html` into `/srv/q10` and it kept group `alice`. Type one command (as root) that lets Bob, a member of `web`, edit it.", "expl": "The file is already group-writable, but for the wrong group. Give it the shared group with `chgrp web`. `chmod 666` would also work, but then every user on the system could change it.", "ch": "The trap: mv keeps the old group", "anchor": "ch-7", "t": 167, "answers": ["chgrp web /srv/q10/faq.html", "chown :web /srv/q10/faq.html", "chown alice:web /srv/q10/faq.html", "chgrp web q10/faq.html"]}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'shared-folder-setgid', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
