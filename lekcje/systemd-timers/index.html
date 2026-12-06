@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>systemd timers instead of cron: schedule a job, check the next run, read its logs — ShellProven</title>
+<meta name="description" content="Replace a cron job with a systemd timer: write a oneshot service and a timer, enable it, see the next run with systemctl list-timers, read every run in the journal, test OnCalendar expressions with systemd-analyze calendar, catch up missed runs with Persistent=true, and the daemon-reload trap after editing a timer.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="systemd timers instead of cron: schedule a job, check the next run, read its logs — ShellProven">
+<meta property="og:description" content="Replace a cron job with a systemd timer: write a oneshot service and a timer, enable it, see the next run with systemctl list-timers, read every run in the journal, test OnCalendar expressions with systemd-analyze calendar, catch up missed runs with Persistent=true, and the daemon-reload trap after editing a timer.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/systemd-timers" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 25 · tested on Debian 13</span>
+    <h1>systemd timers instead of cron: schedule a job, check the next run, read its logs</h1>
+    <p class="sub">Replace a cron job with a systemd timer: write a oneshot service and a timer, enable it, see the next run with systemctl list-timers, read every run in the journal, test OnCalendar expressions with systemd-analyze calendar, catch up missed runs with Persistent=true, and the daemon-reload trap after editing a timer.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/systemd-timers">terminal-tutorials/systemd-timers</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># A job as a oneshot service</span>
+$ systemctl cat report.service --no-pager
+# /etc/systemd/system/report.service
+[Unit]
+Description=Generate the report
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/make-report
+$ systemctl start report.service &amp;&amp; journalctl -u report.service --no-pager -n 4
+Nov 22 01:38:38 demo systemd[1]: Starting report.service - Generate the report...
+Nov 22 01:38:38 demo make-report[103]: report OK
+Nov 22 01:38:38 demo systemd[1]: report.service: Deactivated successfully.
+Nov 22 01:38:38 demo systemd[1]: Finished report.service - Generate the report.
+
+<span class="ch" id="ch-3"># The timer</span>
+$ systemctl cat report.timer --no-pager
+# /etc/systemd/system/report.timer
+[Unit]
+Description=Run the report every 10 seconds (demo)
+
+[Timer]
+OnCalendar=*:*:0/10
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+$ systemctl enable --now report.timer
+Created symlink '/etc/systemd/system/timers.target.wants/report.timer' → '/etc/systemd/system/report.timer'.
+
+<span class="ch" id="ch-4"># When does it run next?</span>
+$ systemctl list-timers report.timer --no-pager
+NEXT                        LEFT LAST PASSED UNIT         ACTIVATES
+Sun 2026-11-22 01:38:50 UTC   8s -         - report.timer report.service
+
+1 timers listed.
+Pass --all to see loaded but inactive timers, too.
+
+<span class="ch" id="ch-5"># Every run is in the journal</span>
+$ sleep 15; journalctl -u report.service --no-pager -n 6
+Nov 22 01:38:38 demo systemd[1]: report.service: Deactivated successfully.
+Nov 22 01:38:38 demo systemd[1]: Finished report.service - Generate the report.
+Nov 22 01:38:50 demo systemd[1]: Starting report.service - Generate the report...
+Nov 22 01:38:50 demo make-report[167]: report OK
+Nov 22 01:38:50 demo systemd[1]: report.service: Deactivated successfully.
+Nov 22 01:38:50 demo systemd[1]: Finished report.service - Generate the report.
+$ tail -n 3 /var/log/report.log
+report generated at 01:38:38
+report generated at 01:38:50
+
+<span class="ch" id="ch-6"># Test a schedule with systemd-analyze calendar</span>
+$ systemd-analyze calendar "Mon..Fri 02:30" --iterations=3
+  Original form: Mon..Fri 02:30
+Normalized form: Mon..Fri *-*-* 02:30:00
+    Next elapse: Mon 2026-11-23 02:30:00 UTC
+       From now: 24h left
+   Iteration #2: Tue 2026-11-24 02:30:00 UTC
+       From now: 2 days left
+   Iteration #3: Wed 2026-11-25 02:30:00 UTC
+       From now: 3 days left
+$ systemd-analyze calendar daily
+  Original form: daily
+Normalized form: *-*-* 00:00:00
+    Next elapse: Mon 2026-11-23 00:00:00 UTC
+       From now: 22h left
+
+<span class="ch" id="ch-7"># The trap: edited timer, old schedule</span>
+$ sed -i 's|0/10|0/30|' /etc/systemd/system/report.timer &amp;&amp; systemctl restart report.timer 2&gt;&amp;1 | head -2
+Warning: The unit file, source configuration file or drop-ins of report.timer changed on disk. Run 'systemctl daemon-reload' to reload units.
+$ systemctl show report.timer -p TimersCalendar
+TimersCalendar={ OnCalendar=*-*-* *:*:00/10 ; next_elapse=Sun 2026-11-22 01:39:10 UTC }
+$ systemctl daemon-reload &amp;&amp; systemctl restart report.timer &amp;&amp; systemctl show report.timer -p TimersCalendar
+TimersCalendar={ OnCalendar=*-*-* *:*:00/30 ; next_elapse=Sun 2026-11-22 01:39:30 UTC }</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">10 questions: 2 from the video and 8 new ones. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <p class="sub">Do it yourself, without the video. Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/systemd-timers/practice">practice folder</a> and run <code>sh start.sh</code> — it opens a throwaway container (podman or docker), nothing touches your system.</p>
+    <pre><code>PRACTICE — lesson 25: systemd timers
+------------------------------------
+A real systemd runs in this container. There is a cleanup job,
+cleanup.service (it runs /usr/local/bin/cleanup once), but nothing
+starts it yet. And stats.timer already runs stats.service every hour.
+Unit files live in /etc/systemd/system. You are root.
+
+1. Write cleanup.timer so cleanup.service runs every weekday
+   (Monday to Friday) at 18:15. If the machine was off at that
+   time, the job must run once as soon as it's back. Make the timer
+   active now AND after every reboot. Test your schedule with
+   systemd-analyze calendar before you trust it.
+2. Change stats.timer to run every 15 minutes instead of every
+   hour, and make sure systemd really uses the new schedule
+   (check with systemctl list-timers or systemctl show).
+
+Check: sh /practice/check.sh     Answer: /practice/solution.md</code></pre>
+    <p class="sub">Inside, <code>sh check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/systemd-timers/practice/solution.md">solution.md</a> — but try first.</p>
+  </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "How do I see when a systemd timer will run next?", "expl": "It shows the next and the last run of every timer.", "ch": "When does it run next?", "anchor": "ch-4", "t": 71, "opts": ["crontab -l", "systemctl list-timers", "journalctl -f"], "a": 1}, {"type": "choice", "kind": "video", "q": "I edited a .timer file. What must I run before restarting it?", "expl": "Without daemon reload, systemd keeps the old version of the unit.", "ch": "The trap: edited timer, old schedule", "anchor": "ch-7", "t": 148, "opts": ["systemctl daemon-reload", "systemctl enable --now", "Nothing, systemd watches the file"], "a": 0}, {"type": "cmd", "kind": "cmd", "q": "Before using `OnCalendar=Sat 03:00`, test it. Type the command that shows how systemd reads `Sat 03:00` and when it fires next.", "expl": "Put the expression in quotes. Without them, `Sat` and `03:00` are tested as two separate schedules.", "ch": "Test a schedule with systemd-analyze calendar", "anchor": "ch-6", "t": 119, "answers": ["systemd-analyze calendar \"Sat 03:00\"", "systemd-analyze calendar 'Sat 03:00'", "systemd-analyze calendar Sat\\ 03:00", "systemd-analyze calendar \"Sat 03:00\" --iterations=1"]}, {"type": "choice", "kind": "output", "q": "What does this print? (the second line of the output)", "expl": "`weekly` means Monday at midnight in systemd, not Sunday as many people expect. Testing it first shows you that.", "ch": "Test a schedule with systemd-analyze calendar", "anchor": "ch-6", "t": 119, "opts": ["Normalized form: Sun *-*-* 00:00:00", "Normalized form: Mon *-*-* 00:00:00", "Normalized form: *-*-01 00:00:00"], "a": 1, "show": "systemd-analyze calendar weekly | sed -n 2p"}, {"type": "cmd", "kind": "cmd", "q": "`report.timer` is stopped and disabled. Type one `systemctl` command that starts it now AND after every reboot.", "expl": "`enable` means at boot, `--now` also starts it now. Enable the timer, not the service: the timer starts the service.", "ch": "The timer", "anchor": "ch-3", "t": 51, "answers": ["systemctl enable --now report.timer", "systemctl --now enable report.timer", "systemctl enable report.timer --now", "systemctl enable --now /etc/systemd/system/report.timer"]}, {"type": "choice", "kind": "choice", "q": "You want the report on a schedule, but run `systemctl enable --now report.service`. What happens?", "expl": "The schedule lives in the timer. A timer-driven service usually has no [Install] section, so you enable the `.timer`.", "ch": "The timer", "anchor": "ch-3", "t": 51, "opts": ["The schedule starts, systemd finds the timer by itself", "The job runs once now, systemd warns the service has no [Install] section, and the timer stays off", "Nothing runs until the next reboot"], "a": 1}, {"type": "choice", "kind": "choice", "q": "The timer fires, but you want to see what the job printed and whether it failed. Which command shows that?", "expl": "The output belongs to the service that runs the job. The timer's own log only says when the timer was started.", "ch": "Every run is in the journal", "anchor": "ch-5", "t": 89, "opts": ["journalctl -u report.timer", "journalctl -u report.service", "systemctl list-timers --all"], "a": 1}, {"type": "choice", "kind": "trap", "q": "`q08.timer` ran every 10 seconds. You changed it to `OnCalendar=hourly` and ran `systemctl restart q08.timer`, but not daemon-reload. What does systemd use now?", "expl": "restart only restarts what systemd already has in memory. Run `systemctl daemon-reload` first, then restart.", "ch": "The trap: edited timer, old schedule", "anchor": "ch-7", "t": 148, "opts": ["hourly, restart always reads the file again", "Still every 10 seconds: the old version stays in memory until daemon-reload", "Nothing, the timer is stopped until the next reboot"], "a": 1}, {"type": "choice", "kind": "choice", "q": "A daily backup timer has `Persistent=true`. The server was switched off at midnight, when the backup should have run. What happens when it starts again?", "expl": "systemd remembers the last run. With `Persistent=true` a missed run is caught up once at start; without it, the run is simply skipped, like in cron.", "ch": "Test a schedule with systemd-analyze calendar", "anchor": "ch-6", "t": 119, "opts": ["Nothing, the backup waits until the next midnight", "The backup runs once, right after the timer starts again", "The backup runs once for every missed day"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "Type a `journalctl` command that shows only the last 3 log lines of the report job.", "expl": "`-u` picks the unit, the service that runs the job, and `-n 3` keeps the last three lines.", "ch": "Every run is in the journal", "anchor": "ch-5", "t": 89, "answers": ["journalctl -u report.service -n 3", "journalctl -u report -n 3", "journalctl -n 3 -u report.service", "journalctl -u report.service -n 3 --no-pager", "journalctl --unit=report.service --lines=3"]}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'systemd-timers', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
