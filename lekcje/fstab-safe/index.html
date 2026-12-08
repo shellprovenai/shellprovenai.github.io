@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partitions and /etc/fstab without breaking boot: lsblk, UUIDs, nofail and findmnt --verify — ShellProven</title>
+<meta name="description" content="Add a disk to /etc/fstab without ending up in emergency mode: see disks and partitions with lsblk, practise partitioning and formatting on an image file (never on a real disk), use the filesystem UUID instead of /dev/sdb1, understand the six fstab fields and nofail, and check the file with findmnt --verify before you reboot.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Partitions and /etc/fstab without breaking boot: lsblk, UUIDs, nofail and findmnt --verify — ShellProven">
+<meta property="og:description" content="Add a disk to /etc/fstab without ending up in emergency mode: see disks and partitions with lsblk, practise partitioning and formatting on an image file (never on a real disk), use the filesystem UUID instead of /dev/sdb1, understand the six fstab fields and nofail, and check the file with findmnt --verify before you reboot.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/fstab-safe" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 26 · tested on Debian 13</span>
+    <h1>Partitions and /etc/fstab without breaking boot: lsblk, UUIDs, nofail and findmnt --verify</h1>
+    <p class="sub">Add a disk to /etc/fstab without ending up in emergency mode: see disks and partitions with lsblk, practise partitioning and formatting on an image file (never on a real disk), use the filesystem UUID instead of /dev/sdb1, understand the six fstab fields and nofail, and check the file with findmnt --verify before you reboot.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/fstab-safe">terminal-tutorials/fstab-safe</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># See disks and partitions: lsblk</span>
+$ lsblk -o NAME,SIZE,TYPE
+NAME     SIZE TYPE
+vda       60G disk
+|-vda1  59.9G part
+|-vda14    3M part
+`-vda15  124M part
+
+<span class="ch" id="ch-3"># Practise partitioning on an image file</span>
+$ truncate -s 300M disk.img &amp;&amp; ls -lh disk.img
+-rw-r--r-- 1 root root 300M Nov 26 08:03 disk.img
+$ printf 'label: gpt\n,100M,L\n,,L\n' | sfdisk -q disk.img &amp;&amp; sfdisk -l disk.img | tail -3
+Device      Start    End Sectors  Size Type
+disk.img1    2048 206847  204800  100M Linux filesystem
+disk.img2  206848 612351  405504  198M Linux filesystem
+
+<span class="ch" id="ch-4"># A file system and its UUID</span>
+$ for n in data backup; do truncate -s 64M $n.img &amp;&amp; mkfs.ext4 -q -F -L $n $n.img; done &amp;&amp; blkid data.img backup.img
+data.img: LABEL="data" UUID="f9b6d0a0-4307-4109-b5f3-6892a7992d77" BLOCK_SIZE="1024" TYPE="ext4"
+backup.img: LABEL="backup" UUID="6ecc80a3-2508-4f02-95ef-5e8d06074297" BLOCK_SIZE="1024" TYPE="ext4"
+
+<span class="ch" id="ch-5"># The fstab line</span>
+$ mkdir -p /mnt/data /mnt/backup &amp;&amp; printf 'UUID=%s /mnt/data ext4 defaults 0 2\nUUID=1234-dead /mnt/backup ext4 defaults 0 2\n' "$(blkid -s UUID -o value data.img)" &gt; fstab.test &amp;&amp; cat fstab.test
+UUID=f9b6d0a0-4307-4109-b5f3-6892a7992d77 /mnt/data ext4 defaults 0 2
+UUID=1234-dead /mnt/backup ext4 defaults 0 2
+
+<span class="ch" id="ch-6"># Check it before you reboot: findmnt --verify</span>
+$ findmnt --verify --tab-file fstab.test
+
+0 parse errors, 1 error, 1 warning
+/mnt/data
+   [W] non-bind mount source /lab/disk/data.img is a directory or regular file
+/mnt/backup
+   [E] unreachable on boot required source: UUID=1234-dead
+$ sed -i "s/UUID=1234-dead/UUID=$(blkid -s UUID -o value backup.img)/" fstab.test &amp;&amp; findmnt --verify --tab-file fstab.test 2&gt;&amp;1 | grep errors
+0 parse errors, 0 errors, 2 warnings</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">10 questions: 2 from the video and 8 new ones. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <p class="sub">Do it yourself, without the video. Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/fstab-safe/practice">practice folder</a> and run <code>sh start.sh</code> — it opens a throwaway container (podman or docker), nothing touches your system.</p>
+    <pre><code>PRACTICE — lesson 26: an fstab that won't break the boot
+--------------------------------------------------------
+A colleague prepared /work/fstab.new, the lines to add to the app
+server's /etc/fstab. The "disks" are image files in /work/disks:
+app.img and logs.img. The USB backup disk (/mnt/usb) is plugged in
+only now and then, and right now it isn't. Nothing gets mounted
+here: you fix and check the file, without rebooting anything.
+
+1. Fix the /var/log/app line. Its disk was reformatted yesterday,
+   so the UUID in the file is out of date: take the real one from
+   blkid. Also make sure the line would survive `mount -a`:
+   findmnt --verify doesn't check the spelling of the options,
+   so read them yourself.
+2. Make sure the boot never stops because the USB disk is missing,
+   while it still gets mounted at boot when it IS plugged in.
+   Don't delete or comment out its line, and don't change its UUID.
+   Careful: findmnt --verify will still complain about that line.
+   Work out whether that's a problem.
+
+Check your file:  findmnt --verify --tab-file /work/fstab.new
+Check: sh /practice/check.sh     Answer: /practice/solution.md</code></pre>
+    <p class="sub">Inside, <code>sh check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/fstab-safe/practice/solution.md">solution.md</a> — but try first.</p>
+  </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "Why put UUID=... in /etc/fstab instead of /dev/sdb1?", "expl": "If disks are added or reordered, sdb can become sdc. The UUID is stored inside the file system itself, so it moves with it.", "ch": "Quick check", "anchor": "ch-7", "t": 246, "opts": ["UUIDs mount faster", "Device names can change between boots, the UUID stays with the file system", "/dev/sdb1 is not allowed in fstab"], "a": 1}, {"type": "choice", "kind": "video", "q": "How do I check /etc/fstab for mistakes before rebooting?", "expl": "findmnt --verify finds a bad UUID without mounting anything, but not a mistyped option. mount -a then really tries every entry, so it catches the rest before a reboot does.", "ch": "Quick check", "anchor": "ch-7", "t": 246, "opts": ["Just reboot and see", "sudo findmnt --verify, then sudo mount -a", "cat /etc/fstab"], "a": 1}, {"type": "choice", "kind": "choice", "q": "You plugged in a new, empty disk. Which command lists it together with its size, even though nothing is mounted from it?", "expl": "lsblk lists every block device, mounted or not. df and mount only show file systems that are already mounted, so a new disk doesn't appear there.", "ch": "See disks and partitions: lsblk", "anchor": "ch-2", "t": 39, "opts": ["df -h", "lsblk", "mount"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "`disk.img` is an image file with a partition table. Type a command that only lists its partitions, without changing anything.", "expl": "`-l` (list) only reads the table. Running sfdisk or fdisk without it starts editing. lsblk works on block devices, not on plain image files.", "ch": "Practise partitioning on an image file", "anchor": "ch-3", "t": 65, "answers": ["sfdisk -l disk.img", "sfdisk --list disk.img", "fdisk -l disk.img", "fdisk --list disk.img"]}, {"type": "cmd", "kind": "cmd", "q": "Type a `blkid` command that prints only the UUID of the file system in `data.img`, nothing else (ready to paste into fstab).", "expl": "`-s UUID` picks the tag and `-o value` drops the name and the quotes. Plain `blkid data.img` prints the label, type and `UUID=\"...\"` with quotes too.", "ch": "A file system and its UUID", "anchor": "ch-4", "t": 98, "answers": ["blkid -s UUID -o value data.img", "blkid -o value -s UUID data.img", "blkid -s UUID -o value /lab/disk/data.img", "blkid --match-tag UUID --output value data.img"]}, {"type": "choice", "kind": "choice", "q": "A disk is in fstab by its UUID. You run `mkfs.ext4` on it again, to \"clean it up\". What happens?", "expl": "mkfs builds a brand-new file system: the old files are gone and so is the old UUID. Update fstab with the new UUID from blkid, or the next boot waits for a disk that \"isn't there\".", "ch": "A file system and its UUID", "anchor": "ch-4", "t": 98, "opts": ["The files stay, only the free space is wiped", "The files are erased, but the UUID stays, so fstab is still fine", "The files are erased and the file system gets a new UUID, so the fstab line no longer matches"], "a": 2}, {"type": "choice", "kind": "choice", "q": "In the line `UUID=... /mnt/data ext4 defaults 0 2`, what does the last field, `2`, mean?", "expl": "The fifth field is the old dump flag (almost always 0). The sixth is the fsck pass: 1 for the root file system, 2 for the others, 0 to skip the check.", "ch": "The fstab line", "anchor": "ch-5", "t": 142, "opts": ["Mount this disk second", "The order for file system checks at boot: after the root file system, which uses 1", "Keep two backup copies of the disk"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "Type a `findmnt` command that checks the test file `q08.fstab` (not the real /etc/fstab) for mistakes, without mounting anything.", "expl": "`--verify` (short `-x`) checks the entries, and `--tab-file` (short `-F`) points it at your file. Without `--tab-file` it checks /etc/fstab. Without `--verify` it only prints the table.", "ch": "Check it before you reboot: findmnt --verify", "anchor": "ch-6", "t": 169, "answers": ["findmnt --verify --tab-file q08.fstab", "findmnt --tab-file q08.fstab --verify", "findmnt -x --tab-file q08.fstab", "findmnt --verify -F q08.fstab", "findmnt -x -F /lab/disk/q08.fstab"]}, {"type": "choice", "kind": "output", "q": "`q09.fstab` has the real UUID of data.img, but the options are misspelled: `defualts,noatme`. What does this print?", "expl": "findmnt --verify doesn't know which options a file system accepts, so a typo in the options passes. The only warning is about the image file. mount -a is what fails on it, which is why you run both before a reboot.", "ch": "Check it before you reboot: findmnt --verify", "anchor": "ch-6", "t": 169, "opts": ["0 parse errors, 1 error, 1 warning", "0 parse errors, 0 errors, 1 warning", "1 parse error, 0 errors, 1 warning"], "a": 1, "show": "findmnt --verify --tab-file q09.fstab 2>&1 | grep errors"}, {"type": "choice", "kind": "trap", "q": "The USB backup disk is unplugged. You add `nofail` to its fstab line and run findmnt --verify. It still shows `[E] unreachable on boot required source`. What does that mean?", "expl": "findmnt 2.41 still reports a nofail entry with a missing disk as an error. That's fine: nofail tells the boot not to wait for that disk. Only noauto (don't mount at boot at all) makes findmnt skip the line.", "ch": "Check it before you reboot: findmnt --verify", "anchor": "ch-6", "t": 169, "opts": ["nofail didn't work: the next boot will still stop in emergency mode", "The line is broken, delete it from fstab", "findmnt doesn't take nofail into account here. The error is expected: at boot, a nofail disk that's missing is skipped"], "a": 2}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'fstab-safe', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
