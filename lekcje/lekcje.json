@@ -225,6 +225,15 @@
    "quiz": 10,
    "pool": 10,
    "practice": true
+  },
+  {
+   "num": "26",
+   "slug": "fstab-safe",
+   "title": "Partitions and /etc/fstab without breaking boot: lsblk, UUIDs, nofail and findmnt --verify",
+   "youtube_id": "",
+   "quiz": 10,
+   "pool": 10,
+   "practice": true
   }
  ]
 }
