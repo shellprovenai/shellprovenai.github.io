@@ -234,6 +234,15 @@
    "quiz": 10,
    "pool": 10,
    "practice": true
+  },
+  {
+   "num": "27",
+   "slug": "sort-uniq-cut-tr",
+   "title": "sort, uniq -c, cut and tr: the text toolbox for logs and CSV files (and their traps)",
+   "youtube_id": "",
+   "quiz": 10,
+   "pool": 10,
+   "practice": true
   }
  ]
 }
