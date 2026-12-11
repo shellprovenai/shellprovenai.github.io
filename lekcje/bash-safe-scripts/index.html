@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bash scripts that don&#x27;t destroy things: set -euo pipefail, quoting, [[ ]] and ${VAR:?} — ShellProven</title>
+<meta name="description" content="Small habits that stop a bash script from doing damage: see a failed cd keep running in the wrong folder and stop it with set -e, catch unset variables with set -u and ${VAR:?}, make pipelines report failures with pipefail, quote variables so file names with spaces survive, use [[ ]] instead of [ ], and let shellcheck find these bugs for you.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Bash scripts that don&#x27;t destroy things: set -euo pipefail, quoting, [[ ]] and ${VAR:?} — ShellProven">
+<meta property="og:description" content="Small habits that stop a bash script from doing damage: see a failed cd keep running in the wrong folder and stop it with set -e, catch unset variables with set -u and ${VAR:?}, make pipelines report failures with pipefail, quote variables so file names with spaces survive, use [[ ]] instead of [ ], and let shellcheck find these bugs for you.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/bash-safe-scripts" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 28 · tested on Debian 13</span>
+    <h1>Bash scripts that don&#x27;t destroy things: set -euo pipefail, quoting, [[ ]] and ${VAR:?}</h1>
+    <p class="sub">Small habits that stop a bash script from doing damage: see a failed cd keep running in the wrong folder and stop it with set -e, catch unset variables with set -u and ${VAR:?}, make pipelines report failures with pipefail, quote variables so file names with spaces survive, use [[ ]] instead of [ ], and let shellcheck find these bugs for you.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/bash-safe-scripts">terminal-tutorials/bash-safe-scripts</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># set -e: stop at the first error</span>
+$ cat clean.sh
+#!/bin/bash
+cd /lab/scripts/biuld
+echo "cleaning in: $(pwd)"
+$ bash clean.sh
+clean.sh: line 2: cd: /lab/scripts/biuld: No such file or directory
+cleaning in: /lab/scripts
+$ bash clean-safe.sh
+clean-safe.sh: line 3: cd: /lab/scripts/biuld: No such file or directory
+
+<span class="ch" id="ch-3"># set -u and ${VAR:?}: no silent empty variables</span>
+$ unset BUILD_DIR; echo rm -rf "$BUILD_DIR/"
+rm -rf /
+$ bash -c 'set -u; echo rm -rf "$BUILD_DIR/"'
+bash: line 1: BUILD_DIR: unbound variable
+$ bash -c 'BUILD_DIR=""; echo rm -rf "${BUILD_DIR:?is empty}/"'
+bash: line 1: BUILD_DIR: is empty
+
+<span class="ch" id="ch-4"># pipefail: failures inside a pipeline</span>
+$ grep ERROR missing.log | wc -l; echo "exit code: $?"
+grep: missing.log: No such file or directory
+0
+exit code: 0
+$ set -o pipefail; grep ERROR missing.log | wc -l; echo "exit code: $?"
+grep: missing.log: No such file or directory
+0
+exit code: 2
+
+<span class="ch" id="ch-5"># Quote your variables</span>
+$ file="my notes.txt"; ls -l $file
+ls: cannot access 'my': No such file or directory
+ls: cannot access 'notes.txt': No such file or directory
+$ file="my notes.txt"; ls -l "$file"
+-rw-r--r-- 1 root root 0 Nov 22 01:49 my notes.txt
+$ for f in *.txt; do echo "found: $f"; done
+found: draft.txt
+found: my notes.txt
+
+<span class="ch" id="ch-6"># [[ ]] instead of [ ]</span>
+$ answer=""; [ $answer = yes ] &amp;&amp; echo "yes"
+/tmp/.sp_seg.sh: line 2: [: =: unary operator expected
+$ answer=""; [[ $answer == yes ]] || echo "not yes"; name="report.csv"; [[ $name == *.csv ]] &amp;&amp; echo "a CSV file"
+not yes
+a CSV file
+
+<span class="ch" id="ch-7"># Let shellcheck find it for you</span>
+$ printf '#!/bin/bash\ncd $1\nrm -rf $DIR/*\nfor f in $(ls); do echo $f; done\n' &gt; bad.sh &amp;&amp; cat bad.sh
+#!/bin/bash
+cd $1
+rm -rf $DIR/*
+for f in $(ls); do echo $f; done
+$ shellcheck -f gcc bad.sh
+bad.sh:2:1: warning: Use 'cd ... || exit' or 'cd ... || return' in case cd fails. [SC2164]
+bad.sh:2:4: note: Double quote to prevent globbing and word splitting. [SC2086]
+bad.sh:3:8: warning: Use "${var:?}" to ensure this never expands to /* . [SC2115]
+bad.sh:3:8: note: Double quote to prevent globbing and word splitting. [SC2086]
+bad.sh:4:10: error: Iterating over ls output is fragile. Use globs. [SC2045]
+bad.sh:4:25: note: Double quote to prevent globbing and word splitting. [SC2086]</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">10 questions: 2 from the video and 8 new ones. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <p class="sub">Do it yourself, without the video. Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/bash-safe-scripts/practice">practice folder</a> and run <code>sh start.sh</code> — it opens a throwaway container (podman or docker), nothing touches your system.</p>
+    <pre><code>PRACTICE — lesson 28: make an unsafe bash script safe
+----------------------------------------------------
+/work/archive.sh SRC DEST moves every .log file from the folder
+SRC into the folder DEST, then empties SRC/tmp. It works on
+easy names, but it is dangerous. Fix it (nano is installed):
+
+1. The script must STOP with a non-zero exit code, without
+   moving or deleting anything, when:
+   - SRC does not exist (the cd fails),
+   - SRC is an empty string, e.g.  bash archive.sh "" /work/out
+     Careful: cd "" does not fail, it just stays where you are,
+     and "$SRC/tmp/"* would become /tmp/* !
+2. Folder and file names with spaces must work: try
+     bash archive.sh "/work/demo/app logs" "/work/demo/old logs"
+   Both .log files must end up in "old logs", notes.txt stays,
+   and "app logs/tmp" is emptied.
+
+Tip: shellcheck archive.sh points at most of the problems.
+check.sh runs your script on its own test folders (with a fake
+rm that refuses to delete anything outside them).
+
+Check: sh /practice/check.sh     Answer: /practice/solution.md
+Start over: sh /practice/setup.sh</code></pre>
+    <p class="sub">Inside, <code>sh check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/bash-safe-scripts/practice/solution.md">solution.md</a> — but try first.</p>
+  </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "A script's cd fails and the script keeps running in the wrong folder. What prevents that?", "expl": "With set -e, the first failing command ends the script.", "ch": "set -e: stop at the first error", "anchor": "ch-2", "t": 32, "opts": ["set -x", "set -e (better: set -euo pipefail) at the top", "exit 0 at the end"], "a": 1}, {"type": "choice", "kind": "video", "q": "file=\"my notes.txt\"; rm $file — what happens?", "expl": "An unquoted variable is split on spaces. Quotes keep the name in one piece.", "ch": "Quote your variables", "anchor": "ch-5", "t": 118, "opts": ["It deletes my notes.txt", "rm tries to delete \"my\" and \"notes.txt\". Quote it: rm \"$file\"", "bash refuses to run"], "a": 1}, {"type": "choice", "kind": "output", "q": "What does this print?", "expl": "With `set -e`, bash exits as soon as `cd` fails, with cd's exit code. The `echo` never runs.", "ch": "set -e: stop at the first error", "anchor": "ch-2", "t": 32, "opts": ["exit: 1", "after cd\\nexit: 0", "after cd\\nexit: 1"], "a": 0, "show": "bash -c 'set -e; cd /no/such/dir 2>/dev/null; echo \"after cd\"'; echo \"exit: $?\""}, {"type": "choice", "kind": "output", "q": "What does this print?", "expl": "A pipeline normally returns the exit code of its LAST command (`true`). With `pipefail`, any failing part makes the whole pipeline fail.", "ch": "pipefail: failures inside a pipeline", "anchor": "ch-4", "t": 94, "opts": ["without: 0\\nwith: 1", "without: 1\\nwith: 1", "without: 0\\nwith: 0"], "a": 0, "show": "bash -c 'false | true; echo \"without: $?\"; set -o pipefail; false | true; echo \"with: $?\"'"}, {"type": "choice", "kind": "trap", "q": "A cleanup script runs `rm -rf \"$CACHE_DIR/\"*`, but CACHE_DIR was never set (a typo in the config). What does bash turn it into?", "expl": "An unset variable silently becomes empty, so the path becomes `/`. Use `set -u` or `\"${CACHE_DIR:?}\"` so the script stops instead. (Checked with echo only!)", "ch": "set -u and ${VAR:?}: no silent empty variables", "anchor": "ch-3", "t": 58, "opts": ["An error: CACHE_DIR is not set", "rm -rf /* — everything in the root of the system", "rm -rf with no files, so nothing happens"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "Type the one line that turns on all three safety options (stop on errors, error on unset variables, failing pipelines) at the top of a script.", "expl": "`-e` stops at the first failing command, `-u` makes unset variables an error and `-o pipefail` makes a pipeline fail if any part fails. Careful: `set -e pipefail` (without `-o`) only sets `-e`.", "ch": "pipefail: failures inside a pipeline", "anchor": "ch-4", "t": 94, "answers": ["set -euo pipefail", "set -eu -o pipefail", "set -e -u -o pipefail", "set -o errexit -o nounset -o pipefail", "set -o pipefail -eu"]}, {"type": "cmd", "kind": "cmd", "q": "In a folder with `my notes.txt`, `big  report.txt` (two spaces) and `todo.txt`, type a `for` loop that prints `found: NAME` for every .txt file, with each name exactly as it is.", "expl": "Loop over a glob (`*.txt`), not over `$(ls)`, which is split on spaces. And quote `\"$f\"`, or the two spaces in `big  report.txt` collapse into one.", "ch": "Quote your variables", "anchor": "ch-5", "t": 118, "answers": ["for f in *.txt; do echo \"found: $f\"; done", "for f in *.txt; do printf 'found: %s\\n' \"$f\"; done", "for f in *.txt; do echo \"found: ${f}\"; done", "for file in *.txt; do echo \"found: $file\"; done"]}, {"type": "choice", "kind": "choice", "q": "answer is empty. Why does `[ $answer = yes ]` print an error, but `[[ $answer == yes ]]` doesn't?", "expl": "`[[ ]]` is part of bash's syntax, so an empty variable stays an empty string. With `[ ]`, you'd have to write `[ \"$answer\" = yes ]`.", "ch": "[[ ]] instead of [ ]", "anchor": "ch-6", "t": 138, "opts": ["`[ ]` doesn't support the `=` operator", "`[` is a normal command: the empty, unquoted variable vanishes and it only gets `= yes`", "`[[ ]]` skips the test when a variable is empty"], "a": 1}, {"type": "choice", "kind": "choice", "q": "name=\"report.csv\". Which test is true?", "expl": "Inside `[[ ]]`, an unquoted right side is a pattern, so `*.csv` matches. In quotes, `\"*.csv\"` is just text with a real star.", "ch": "[[ ]] instead of [ ]", "anchor": "ch-6", "t": 138, "opts": ["[[ $name == \"*.csv\" ]]", "[[ $name == *.csv ]]", "[[ $name == csv ]]"], "a": 1}, {"type": "choice", "kind": "choice", "q": "shellcheck warns about `rm -rf $DIR/*` (SC2115). Which line fixes it?", "expl": "`${DIR:?}` stops the script if DIR is empty, so the path can never become `/*`. Single quotes would delete a file literally named `$DIR/*`.", "ch": "Let shellcheck find it for you", "anchor": "ch-7", "t": 153, "opts": ["rm -rf $DIR/* || exit", "rm -rf \"${DIR:?}\"/*", "rm -rf '$DIR/*'"], "a": 1}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'bash-safe-scripts', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
