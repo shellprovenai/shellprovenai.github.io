@@ -243,6 +243,15 @@
    "quiz": 10,
    "pool": 10,
    "practice": true
+  },
+  {
+   "num": "28",
+   "slug": "bash-safe-scripts",
+   "title": "Bash scripts that don't destroy things: set -euo pipefail, quoting, [[ ]] and ${VAR:?}",
+   "youtube_id": "",
+   "quiz": 10,
+   "pool": 10,
+   "practice": true
   }
  ]
 }
