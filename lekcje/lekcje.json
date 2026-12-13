@@ -252,6 +252,15 @@
    "quiz": 10,
    "pool": 10,
    "practice": true
+  },
+  {
+   "num": "29",
+   "slug": "dd-verify-image",
+   "title": "Write a USB image with dd and verify it: checksums, pv, and the \"wrong device\" danger",
+   "youtube_id": "",
+   "quiz": 10,
+   "pool": 10,
+   "practice": true
   }
  ]
 }
