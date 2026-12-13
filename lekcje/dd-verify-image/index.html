@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write a USB image with dd and verify it: checksums, pv, and the &quot;wrong device&quot; danger — ShellProven</title>
+<meta name="description" content="Write a disk image the careful way, on image files only: verify the download with sha256sum -c, identify the target with lsblk, write with dd using bs, conv=fsync and status=progress, watch progress with pv, and verify the written copy, including why a checksum of the whole stick never matches and how to check only the image&#x27;s size.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Write a USB image with dd and verify it: checksums, pv, and the &quot;wrong device&quot; danger — ShellProven">
+<meta property="og:description" content="Write a disk image the careful way, on image files only: verify the download with sha256sum -c, identify the target with lsblk, write with dd using bs, conv=fsync and status=progress, watch progress with pv, and verify the written copy, including why a checksum of the whole stick never matches and how to check only the image&#x27;s size.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/dd-verify-image" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 29 · tested on Debian 13</span>
+    <h1>Write a USB image with dd and verify it: checksums, pv, and the &quot;wrong device&quot; danger</h1>
+    <p class="sub">Write a disk image the careful way, on image files only: verify the download with sha256sum -c, identify the target with lsblk, write with dd using bs, conv=fsync and status=progress, watch progress with pv, and verify the written copy, including why a checksum of the whole stick never matches and how to check only the image&#x27;s size.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/dd-verify-image">terminal-tutorials/dd-verify-image</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># Verify the download</span>
+$ ls -lh distro.iso &amp;&amp; cat SHA256SUMS
+-rw-r--r-- 1 root root 48M Nov 22 02:14 distro.iso
+c16e1e91e014f55f87a0258ce37ff668c56ad1dcc553809df1f35ef6f27db15d  distro.iso
+$ sha256sum -c SHA256SUMS
+distro.iso: OK
+
+<span class="ch" id="ch-3"># Find the right device</span>
+$ lsblk -o NAME,SIZE,TYPE
+NAME     SIZE TYPE
+vda       60G disk
+|-vda1  59.9G part
+|-vda14    3M part
+`-vda15  124M part
+$ truncate -s 128M usb.img &amp;&amp; ls -lh usb.img
+-rw-r--r-- 1 root root 128M Nov 22 02:14 usb.img
+
+<span class="ch" id="ch-4"># Write with dd</span>
+$ dd if=distro.iso of=usb.img bs=4M conv=fsync,notrunc status=progress
+12+0 records in
+12+0 records out
+50331648 bytes (50 MB, 48 MiB) copied, 0.471656 s, 107 MB/s
+
+<span class="ch" id="ch-5"># Progress with pv</span>
+$ pv distro.iso &gt; copy.img &amp;&amp; ls -lh copy.img
+-rw-r--r-- 1 root root 48M Nov 22 02:14 copy.img
+
+<span class="ch" id="ch-6"># Verify the written copy</span>
+$ sha256sum distro.iso usb.img
+c16e1e91e014f55f87a0258ce37ff668c56ad1dcc553809df1f35ef6f27db15d  distro.iso
+f6a708c46e79ac6a551d78f52dfe9feb4009f747e738b8d5436ff5f1f37c1003  usb.img
+$ head -c "$(stat -c %s distro.iso)" usb.img | sha256sum &amp;&amp; cut -d ' ' -f1 SHA256SUMS
+c16e1e91e014f55f87a0258ce37ff668c56ad1dcc553809df1f35ef6f27db15d  -
+c16e1e91e014f55f87a0258ce37ff668c56ad1dcc553809df1f35ef6f27db15d
+$ cmp -n "$(stat -c %s distro.iso)" distro.iso usb.img &amp;&amp; echo "identical"
+identical</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">10 questions: 2 from the video and 8 new ones. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <p class="sub">Do it yourself, without the video. Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/dd-verify-image/practice">practice folder</a> and run <code>sh start.sh</code> — it opens a throwaway container (podman or docker), nothing touches your system.</p>
+    <pre><code>PRACTICE — lesson 29: write an image with dd and prove it
+---------------------------------------------------------
+You downloaded /work/downloads/tinyos.img and its SHA256SUMS.
+The "devices" in /work/dev are image files that play USB sticks
+(no real device is touched here). Before and after plugging in
+your new 256 MB stick, you ran lsblk: see lsblk-before.txt and
+lsblk-after.txt in /work/dev. One of the sticks is a colleague's
+backup stick, full of data. It must survive.
+
+1. Check the download, find YOUR stick, and write tinyos.img onto
+   it with dd (big blocks, really written before dd ends). The
+   stick file must keep its size: a real stick can't shrink.
+2. Your colleague's /work/verify.sh says BROKEN for every stick,
+   even after a perfect write. Fix it so that
+   sh /work/verify.sh IMAGE DEVICE says OK (exit 0) when DEVICE
+   starts with an exact copy of IMAGE, and BROKEN (exit 1) when
+   any byte of the image differs or is missing. It must work for
+   any image and any stick size, not just this one.
+
+Check: sh /practice/check.sh     Answer: /practice/solution.md</code></pre>
+    <p class="sub">Inside, <code>sh check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/dd-verify-image/practice/solution.md">solution.md</a> — but try first.</p>
+  </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "The SHA256 of my whole USB stick doesn't match the ISO checksum. Is the write broken?", "expl": "The stick is bigger than the image, and the rest of it isn't part of the image. Use head -c with the image size, or cmp -n.", "ch": "Quick check", "anchor": "ch-7", "t": 186, "opts": ["Yes, write it again", "Not necessarily. Checksum only the first (image size) bytes of the stick", "USB sticks can't be checksummed"], "a": 1}, {"type": "choice", "kind": "video", "q": "Before running dd of=/dev/sdX, how do I make sure X is the USB stick?", "expl": "The device that appears, with the size of your stick, is the target. Anything else gets overwritten.", "ch": "Quick check", "anchor": "ch-7", "t": 186, "opts": ["Guess from the letter", "Run lsblk before and after plugging it in, and check the size", "It's always /dev/sda"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "Type a command that checks `distro.iso` against the published checksum file `SHA256SUMS`.", "expl": "`-c` (check) reads the file, recomputes each checksum and prints OK or FAILED. Plain `sha256sum distro.iso` only prints a hash, and you'd have to compare 64 characters by eye.", "ch": "Verify the download", "anchor": "ch-2", "t": 33, "answers": ["sha256sum -c SHA256SUMS", "sha256sum --check SHA256SUMS", "sha256sum -c ./SHA256SUMS", "sha256sum -c < SHA256SUMS"]}, {"type": "choice", "kind": "output", "q": "`bad.iso` was changed by one byte after its checksum went into `bad.sums`. What does this print?", "expl": "One changed byte gives a completely different checksum, so you get FAILED and exit code 1. On stderr sha256sum adds a warning that a computed checksum did NOT match. Download it again before writing.", "ch": "Verify the download", "anchor": "ch-2", "t": 33, "opts": ["bad.iso: OK", "bad.iso: FAILED", "bad.iso: WARNING"], "a": 1, "show": "sha256sum -c bad.sums 2>/dev/null"}, {"type": "choice", "kind": "choice", "q": "You plug in a 16 GB stick and lsblk now shows `sdb 14.9G disk` with a partition `sdb1`. Which target do you give dd to write an ISO?", "expl": "An ISO image already contains its own partition table, so it goes onto the whole device. A partition never starts at byte 0 of the disk (on this lab's own disk, vda1 starts at sector 262144), so the image would land in the wrong place and the stick won't boot.", "ch": "Find the right device", "anchor": "ch-3", "t": 60, "opts": ["of=/dev/sdb1, the partition", "of=/dev/sdb, the whole device", "of=/dev/sda, the first disk"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "`stick.img` plays a 128 MB stick. Type a `dd` command that writes `distro.iso` onto it in 4 MB blocks, makes sure the data is really written before dd ends, and doesn't shrink the file.", "expl": "`bs=4M` copies in big blocks, `conv=fsync` waits until the data is on the device, `notrunc` keeps a file target at its size. Without notrunc dd cuts the file down to 48 MiB.", "ch": "Write with dd", "anchor": "ch-4", "t": 95, "answers": ["dd if=distro.iso of=stick.img bs=4M conv=fsync,notrunc", "dd if=distro.iso of=stick.img bs=4M conv=notrunc,fsync", "dd if=distro.iso of=stick.img bs=4M conv=fsync,notrunc status=progress", "dd if=distro.iso of=stick.img conv=fsync,notrunc bs=4M", "dd bs=4M if=distro.iso of=stick.img conv=notrunc,fsync status=progress"]}, {"type": "choice", "kind": "choice", "q": "You test dd on a 128 MB file that plays the stick, but forget `notrunc`. Afterwards `ls -lh` shows the file is 48M. What happened?", "expl": "For a regular file, dd truncates the output by default. On /dev/sdb there's nothing to shrink, which is why the video only adds notrunc for the pretend stick.", "ch": "Write with dd", "anchor": "ch-4", "t": 95, "opts": ["dd failed halfway, the copy is broken", "dd cut the file down to what it wrote. The image is fine, a real device can't shrink, so notrunc only matters for files", "The stick was too small for the image"], "a": 1}, {"type": "choice", "kind": "choice", "q": "Which line writes the image to the stick with pv on a real system (run as root)?", "expl": "pv reads the file and shows progress, and the shell's > sends the bytes to the device. The first line goes the other way and overwrites your ISO. The third tries to run /dev/sdb as a program.", "ch": "Progress with pv", "anchor": "ch-5", "t": 139, "opts": ["pv /dev/sdb > distro.iso", "pv distro.iso > /dev/sdb", "pv distro.iso | /dev/sdb"], "a": 1}, {"type": "choice", "kind": "trap", "q": "You check the stick with `cmp distro.iso usb.img`. It prints `cmp: EOF on distro.iso after byte 50331648` and exits with 1. Is the write broken?", "expl": "\"EOF on distro.iso\" means the image ran out before any difference: every byte of it matched. Limit the comparison to the image size with cmp -n and you get a clean exit 0.", "ch": "Verify the written copy", "anchor": "ch-6", "t": 158, "opts": ["Yes: cmp found a difference at byte 50331648", "No: all 50331648 bytes of the image matched, the stick just goes on after the end of the image", "No, but only because cmp ignores the first 48 MiB"], "a": 1}, {"type": "cmd", "kind": "cmd", "q": "`usb.img` (128 MB) holds the written `distro.iso` (48 MiB). Type a command that prints the SHA256 of only the part of the stick that holds the image.", "expl": "head -c stops after the image's size in bytes. Then the checksum matches the one in SHA256SUMS. 48M in head means 48 MiB, but `48` alone is only 48 bytes.", "ch": "Verify the written copy", "anchor": "ch-6", "t": 158, "answers": ["head -c \"$(stat -c %s distro.iso)\" usb.img | sha256sum", "head -c $(stat -c %s distro.iso) usb.img | sha256sum", "head -c 50331648 usb.img | sha256sum", "head -c 48M usb.img | sha256sum", "dd if=usb.img bs=4M count=12 status=none | sha256sum"]}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'dd-verify-image', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
