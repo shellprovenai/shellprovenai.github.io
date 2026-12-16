@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IP address, subnet mask, gateway and NAT explained in a live Linux lab (2 hosts + a router) — ShellProven</title>
+<meta name="description" content="Build a tiny network in a lab, one step at a time: give a host an IP address and a mask, see what the mask decides, talk to a neighbour on the same network, add a default gateway to reach another network, turn on forwarding on the router, watch with tcpdump why the replies never come back, and fix it with NAT (nftables masquerade). Lab environment, private and documentation addresses only, not production. Ends with a lab exercise you can run yourself with one command.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="IP address, subnet mask, gateway and NAT explained in a live Linux lab (2 hosts + a router) — ShellProven">
+<meta property="og:description" content="Build a tiny network in a lab, one step at a time: give a host an IP address and a mask, see what the mask decides, talk to a neighbour on the same network, add a default gateway to reach another network, turn on forwarding on the router, watch with tcpdump why the replies never come back, and fix it with NAT (nftables masquerade). Lab environment, private and documentation addresses only, not production. Ends with a lab exercise you can run yourself with one command.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/ip-mask-gateway-nat" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 30 · tested on Debian 13</span>
+    <h1>IP address, subnet mask, gateway and NAT explained in a live Linux lab (2 hosts + a router)</h1>
+    <p class="sub">Build a tiny network in a lab, one step at a time: give a host an IP address and a mask, see what the mask decides, talk to a neighbour on the same network, add a default gateway to reach another network, turn on forwarding on the router, watch with tcpdump why the replies never come back, and fix it with NAT (nftables masquerade). Lab environment, private and documentation addresses only, not production. Ends with a lab exercise you can run yourself with one command.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="VHyHcTyEI6I">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/ip-mask-gateway-nat">terminal-tutorials/ip-mask-gateway-nat</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># Meet the lab</span>
+$ cat exercise/topology.txt
+hostA                          router                         server
+[eth0]--------------------[lan0]    [wan0]--------------------[eth0]
+192.168.1.10/24   192.168.1.1/24    203.0.113.1/24   203.0.113.20/24
+   &lt;-- LAN 192.168.1.0/24 --&gt;       &lt;-- "internet" 203.0.113.0/24 --&gt;
+$ ip netns list
+hostA (id: 0)
+server (id: 2)
+router (id: 1)
+$ cat /usr/local/bin/on
+#!/bin/sh
+n=$1; shift
+exec nsenter --net=/run/netns/"$n" "$@"
+$ on hostA ip -br link
+lo               UNKNOWN        00:00:00:00:00:00 &lt;LOOPBACK,UP,LOWER_UP&gt; 
+eth0@if3         UP             12:91:52:c1:72:ed &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; 
+
+<span class="ch" id="ch-3"># An address and a mask</span>
+$ on hostA ip addr add 192.168.1.10/24 dev eth0
+$ on hostA ip -br addr show eth0
+eth0@if3         UP             192.168.1.10/24 fe80::1091:52ff:fec1:72ed/64 
+$ ipcalc 192.168.1.10/24
+Address:   192.168.1.10         11000000.10101000.00000001. 00001010
+Netmask:   255.255.255.0 = 24   11111111.11111111.11111111. 00000000
+Wildcard:  0.0.0.255            00000000.00000000.00000000. 11111111
+=&gt;
+Network:   192.168.1.0/24       11000000.10101000.00000001. 00000000
+HostMin:   192.168.1.1          11000000.10101000.00000001. 00000001
+HostMax:   192.168.1.254        11000000.10101000.00000001. 11111110
+Broadcast: 192.168.1.255        11000000.10101000.00000001. 11111111
+Hosts/Net: 254                   Class C, Private Internet
+$ on hostA ip route
+192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.10 
+
+<span class="ch" id="ch-4"># Same network: talk directly</span>
+$ on router ip addr add 192.168.1.1/24 dev lan0
+$ on hostA ping -c 2 192.168.1.1
+PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.
+64 bytes from 192.168.1.1: icmp_seq=1 ttl=64 time=0.031 ms
+64 bytes from 192.168.1.1: icmp_seq=2 ttl=64 time=0.051 ms
+
+--- 192.168.1.1 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1014ms
+rtt min/avg/max/mdev = 0.031/0.041/0.051/0.010 ms
+$ on hostA ip neigh
+192.168.1.1 dev eth0 lladdr f2:f2:02:68:4b:26 REACHABLE 
+
+<span class="ch" id="ch-5"># Another network needs a gateway</span>
+$ on router ip addr add 203.0.113.1/24 dev wan0 &amp;&amp; on server ip addr add 203.0.113.20/24 dev eth0
+$ on hostA ping -c 1 203.0.113.20
+ping: connect: Network is unreachable
+$ on hostA ip route get 203.0.113.20
+RTNETLINK answers: Network is unreachable
+$ on hostA ip route add default via 192.168.1.1
+$ on hostA ip route get 203.0.113.20
+203.0.113.20 via 192.168.1.1 dev eth0 src 192.168.1.10 uid 0 
+    cache 
+
+<span class="ch" id="ch-6"># The router has to forward</span>
+$ on hostA ping -c 1 -W 1 203.0.113.20
+PING 203.0.113.20 (203.0.113.20) 56(84) bytes of data.
+
+--- 203.0.113.20 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ on router sysctl net.ipv4.ip_forward
+net.ipv4.ip_forward = 0
+$ on router sysctl -w net.ipv4.ip_forward=1
+net.ipv4.ip_forward = 1
+
+<span class="ch" id="ch-7"># Where do the replies go?</span>
+$ on hostA ping -c 1 -W 1 203.0.113.20
+PING 203.0.113.20 (203.0.113.20) 56(84) bytes of data.
+
+--- 203.0.113.20 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ (on server timeout -s KILL 5 tcpdump -lni eth0 -c 1 icmp 2&gt;/dev/null &amp; sleep 0.5; on hostA ping -c1 -W1 203.0.113.20 &gt;/dev/null; wait)
+22:58:43.854280 IP 192.168.1.10 &gt; 203.0.113.20: ICMP echo request, id 155, seq 1, length 64
+$ on server ip route
+203.0.113.0/24 dev eth0 proto kernel scope link src 203.0.113.20 
+
+<span class="ch" id="ch-8"># NAT: give the packets a public face</span>
+$ on router nft add table ip nat
+$ on router nft add chain ip nat postrouting '{ type nat hook postrouting priority srcnat; }'
+$ on router nft add rule ip nat postrouting oifname "wan0" masquerade
+$ on router nft list ruleset
+table ip nat {
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "wan0" masquerade
+	}
+}
+$ (on server timeout -s KILL 5 tcpdump -lni eth0 -c 2 icmp 2&gt;/dev/null &amp; sleep 0.5; on hostA ping -c1 -W1 203.0.113.20 &gt;/dev/null; wait)
+22:58:46.840147 IP 203.0.113.1 &gt; 203.0.113.20: ICMP echo request, id 178, seq 1, length 64
+22:58:46.840161 IP 203.0.113.20 &gt; 203.0.113.1: ICMP echo reply, id 178, seq 1, length 64
+$ on hostA ping -c 2 203.0.113.20
+PING 203.0.113.20 (203.0.113.20) 56(84) bytes of data.
+64 bytes from 203.0.113.20: icmp_seq=1 ttl=63 time=0.046 ms
+64 bytes from 203.0.113.20: icmp_seq=2 ttl=63 time=0.069 ms
+
+--- 203.0.113.20 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1028ms
+rtt min/avg/max/mdev = 0.046/0.057/0.069/0.011 ms
+$ on hostA traceroute -n -q 1 203.0.113.20
+traceroute to 203.0.113.20 (203.0.113.20), 30 hops max, 60 byte packets
+ 1  192.168.1.1  0.049 ms
+ 2  203.0.113.20  0.025 ms
+
+<span class="ch" id="ch-11"># Lab exercise</span>
+$ sh exercise/lab.sh exercise
+
+LAB EXERCISE — lesson 30: IP, mask, gateway, NAT
+------------------------------------------------
+hostA (192.168.1.10/24) should reach the server
+at 203.0.113.20, but the ping fails.
+Two things are wrong. Find and fix both.
+
+Rules: change hostA and the router only.
+       Don't touch the server.
+Tools: on NODE COMMAND, for example:
+       on hostA ip route
+       on router nft list ruleset
+Check:  sh exercise/check.sh
+Answer: exercise/solution.md
+$ sh exercise/check.sh
+FAIL  hostA's gateway is '192.168.1.254' — is that the router?
+PASS  the server's routing table is unchanged
+FAIL  hostA cannot ping the server at 203.0.113.20
+
+RESULT: FAIL (2 check(s) failed)</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">The two questions from the video. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+    <section id="lab">
+      <h2>Lab exercise</h2>
+      <p class="sub">Practise it yourself in a throwaway container (lab environment, private addresses only — not production). Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/ip-mask-gateway-nat/exercise">exercise folder</a> and run <code>sh start.sh</code>. Needs podman (tested) or docker.</p>
+      <p><img src="topology.svg" alt="Lab topology" style="max-width:100%;height:auto"></p>
+      <pre><code>LAB EXERCISE — lesson 30: IP, mask, gateway, NAT
+------------------------------------------------
+hostA (192.168.1.10/24) should reach the server
+at 203.0.113.20, but the ping fails.
+Two things are wrong. Find and fix both.
+
+Rules: change hostA and the router only.
+       Don't touch the server.
+Tools: on NODE COMMAND, for example:
+       on hostA ip route
+       on router nft list ruleset
+Check:  sh exercise/check.sh
+Answer: exercise/solution.md</code></pre>
+      <p class="sub">Inside the lab, <code>sh exercise/check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/ip-mask-gateway-nat/exercise/solution.md">solution.md</a> — but try first.</p>
+    </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "hostA is 192.168.1.10/24. Does a packet to 192.168.2.5 go straight out, or to the gateway?", "opts": ["Straight out, it's the same 192.168 network", "To the gateway: with /24, only 192.168.1.x is on hostA's own network", "Nowhere, it's an invalid address"], "a": 1, "expl": "/24 means the first three numbers must match. 192.168.2.x is another network.", "ch": "Quick check", "anchor": "ch-9", "t": null}, {"type": "choice", "kind": "video", "q": "tcpdump on the server shows the ping arriving, but hostA never gets a reply. What's the usual fix?", "opts": ["A different mask on hostA", "NAT (masquerade) on the router, so the server can reply", "Restart the server"], "a": 1, "expl": "The server can't route back to a private address. With masquerade, it replies to the router, and the router passes it on.", "ch": "Quick check", "anchor": "ch-9", "t": null}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'ip-mask-gateway-nat', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
