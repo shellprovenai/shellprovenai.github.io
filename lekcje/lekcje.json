@@ -261,6 +261,15 @@
    "quiz": 10,
    "pool": 10,
    "practice": true
+  },
+  {
+   "num": "30",
+   "slug": "ip-mask-gateway-nat",
+   "title": "IP address, subnet mask, gateway and NAT explained in a live Linux lab (2 hosts + a router)",
+   "youtube_id": "VHyHcTyEI6I",
+   "quiz": 2,
+   "pool": 0,
+   "practice": false
   }
  ]
 }
