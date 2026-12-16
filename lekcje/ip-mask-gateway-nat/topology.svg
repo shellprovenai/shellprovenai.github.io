@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 230" font-family="monospace" font-size="15">
+<rect width="900" height="230" fill="#0f172a"/>
+<line x1="120" y1="100" x2="450" y2="100" stroke="#38bdf8" stroke-width="3"/>
+<text x="285" y="200" fill="#94a3b8" text-anchor="middle">LAN 192.168.1.0/24</text>
+<line x1="450" y1="100" x2="780" y2="100" stroke="#38bdf8" stroke-width="3"/>
+<text x="615" y="200" fill="#94a3b8" text-anchor="middle">&quot;internet&quot; 203.0.113.0/24</text>
+<rect x="50" y="70" width="140" height="60" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="120" y="106" fill="#f8fafc" text-anchor="middle" font-size="18">hostA</text>
+<text x="120" y="52" fill="#fbbf24" text-anchor="middle">eth0 192.168.1.10/24</text>
+<rect x="380" y="70" width="140" height="60" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="450" y="106" fill="#f8fafc" text-anchor="middle" font-size="18">router</text>
+<text x="375" y="52" fill="#fbbf24" text-anchor="middle">lan0 192.168.1.1/24</text>
+<text x="525" y="160" fill="#fbbf24" text-anchor="middle">wan0 203.0.113.1/24</text>
+<rect x="710" y="70" width="140" height="60" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="780" y="106" fill="#f8fafc" text-anchor="middle" font-size="18">server</text>
+<text x="780" y="52" fill="#fbbf24" text-anchor="middle">eth0 203.0.113.20/24</text>
+</svg>
