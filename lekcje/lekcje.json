@@ -270,6 +270,15 @@
    "quiz": 2,
    "pool": 0,
    "practice": false
+  },
+  {
+   "num": "31",
+   "slug": "static-routes-metrics",
+   "title": "Linux routing table and static routes, live: ip route add, metrics, a backup link and traceroute",
+   "youtube_id": "",
+   "quiz": 2,
+   "pool": 0,
+   "practice": false
   }
  ]
 }
