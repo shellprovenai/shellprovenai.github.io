@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux routing table and static routes, live: ip route add, metrics, a backup link and traceroute — ShellProven</title>
+<meta name="description" content="Two networks, two Linux routers and two cables between them: a main link and a backup. We read the routing table, add static routes with ip route add, see why a route in one direction is never enough, watch the kernel pick the longest matching prefix, add a backup route with a higher metric, and then pull the main cable live. The backup only half works, and we find out why: a route marked linkdown that Linux keeps using. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Linux routing table and static routes, live: ip route add, metrics, a backup link and traceroute — ShellProven">
+<meta property="og:description" content="Two networks, two Linux routers and two cables between them: a main link and a backup. We read the routing table, add static routes with ip route add, see why a route in one direction is never enough, watch the kernel pick the longest matching prefix, add a backup route with a higher metric, and then pull the main cable live. The backup only half works, and we find out why: a route marked linkdown that Linux keeps using. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/static-routes-metrics" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 31 · tested on Debian 13</span>
+    <h1>Linux routing table and static routes, live: ip route add, metrics, a backup link and traceroute</h1>
+    <p class="sub">Two networks, two Linux routers and two cables between them: a main link and a backup. We read the routing table, add static routes with ip route add, see why a route in one direction is never enough, watch the kernel pick the longest matching prefix, add a backup route with a higher metric, and then pull the main cable live. The backup only half works, and we find out why: a route marked linkdown that Linux keeps using. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/static-routes-metrics">terminal-tutorials/static-routes-metrics</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># Meet the lab</span>
+$ cat exercise/topology.txt
+hostA  10.1.0.10 [eth0] ---- LAN 10.1.0.0/24 ---- [lan0] 10.1.0.1   r1
+r1     10.0.12.1 [main0] === main 10.0.12.0/30 === [main0] 10.0.12.2 r2
+r1     10.0.21.1 [back0] - backup 10.0.21.0/30 - [back0] 10.0.21.2   r2
+r2     10.2.0.1  [lan0] ---- LAN 10.2.0.0/24 ---- [eth0] 10.2.0.20  server
+$ on r1 ip route
+10.0.12.0/30 dev main0 proto kernel scope link src 10.0.12.1 
+10.0.21.0/30 dev back0 proto kernel scope link src 10.0.21.1 
+10.1.0.0/24 dev lan0 proto kernel scope link src 10.1.0.1 
+
+<span class="ch" id="ch-3"># No route: the router says so</span>
+$ on hostA ping -c 1 -W 1 10.2.0.20
+PING 10.2.0.20 (10.2.0.20) 56(84) bytes of data.
+From 10.1.0.1 icmp_seq=1 Destination Net Unreachable
+
+--- 10.2.0.20 ping statistics ---
+1 packets transmitted, 0 received, +1 errors, 100% packet loss, time 0ms
+$ on r1 ip route get 10.2.0.20
+RTNETLINK answers: Network is unreachable
+
+<span class="ch" id="ch-4"># Your first static route</span>
+$ on r1 ip route add 10.2.0.0/24 via 10.0.12.2
+$ on r1 ip route get 10.2.0.20
+10.2.0.20 via 10.0.12.2 dev main0 src 10.0.12.1 uid 0 
+    cache 
+$ on hostA ping -c 1 -W 1 10.2.0.20
+PING 10.2.0.20 (10.2.0.20) 56(84) bytes of data.
+
+--- 10.2.0.20 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ on r2 ip route get 10.1.0.10
+RTNETLINK answers: Network is unreachable
+$ on r2 ip route add 10.1.0.0/24 via 10.0.12.1
+$ on hostA ping -c 2 10.2.0.20
+PING 10.2.0.20 (10.2.0.20) 56(84) bytes of data.
+64 bytes from 10.2.0.20: icmp_seq=1 ttl=62 time=0.045 ms
+64 bytes from 10.2.0.20: icmp_seq=2 ttl=62 time=0.041 ms
+
+--- 10.2.0.20 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1018ms
+rtt min/avg/max/mdev = 0.041/0.043/0.045/0.002 ms
+$ on hostA traceroute -n -q 1 -m 4 -w 1 10.2.0.20
+traceroute to 10.2.0.20 (10.2.0.20), 4 hops max, 60 byte packets
+ 1  10.1.0.1  0.037 ms
+ 2  10.0.12.2  0.017 ms
+ 3  10.2.0.20  0.015 ms
+
+<span class="ch" id="ch-5"># Longest prefix wins</span>
+$ on r1 ip route add 10.2.0.128/25 via 10.0.21.2
+$ on r1 ip route get 10.2.0.20
+10.2.0.20 via 10.0.12.2 dev main0 src 10.0.12.1 uid 0 
+    cache 
+$ on r1 ip route get 10.2.0.200
+10.2.0.200 via 10.0.21.2 dev back0 src 10.0.21.1 uid 0 
+    cache 
+$ on r1 ip route del 10.2.0.128/25
+
+<span class="ch" id="ch-6"># A backup route with a metric</span>
+$ on r1 ip route add 10.2.0.0/24 via 10.0.21.2 metric 200
+$ on r2 ip route add 10.1.0.0/24 via 10.0.21.1 metric 200
+$ on r1 ip route show 10.2.0.0/24
+10.2.0.0/24 via 10.0.12.2 dev main0 
+10.2.0.0/24 via 10.0.21.2 dev back0 metric 200 
+
+<span class="ch" id="ch-7"># Pull the main cable</span>
+$ on r1 ip link set main0 down
+$ on r1 ip route show 10.2.0.0/24
+10.2.0.0/24 via 10.0.21.2 dev back0 metric 200 
+$ on hostA ping -c 1 -W 1 10.2.0.20
+PING 10.2.0.20 (10.2.0.20) 56(84) bytes of data.
+
+--- 10.2.0.20 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ on r2 ip route show 10.1.0.0/24
+10.1.0.0/24 via 10.0.12.1 dev main0 linkdown 
+10.1.0.0/24 via 10.0.21.1 dev back0 metric 200 
+$ on r2 ip route get 10.1.0.10
+10.1.0.10 via 10.0.12.1 dev main0 src 10.0.12.2 uid 0 
+    cache 
+
+<span class="ch" id="ch-8"># Ignore routes on dead links</span>
+$ on r2 sysctl net.ipv4.conf.all.ignore_routes_with_linkdown
+net.ipv4.conf.all.ignore_routes_with_linkdown = 0
+$ on r2 sysctl -w net.ipv4.conf.all.ignore_routes_with_linkdown=1
+net.ipv4.conf.all.ignore_routes_with_linkdown = 1
+$ on r2 ip route get 10.1.0.10
+10.1.0.10 via 10.0.21.1 dev back0 src 10.0.21.2 uid 0 
+    cache 
+$ on hostA ping -c 2 10.2.0.20
+PING 10.2.0.20 (10.2.0.20) 56(84) bytes of data.
+64 bytes from 10.2.0.20: icmp_seq=1 ttl=62 time=0.036 ms
+64 bytes from 10.2.0.20: icmp_seq=2 ttl=62 time=0.047 ms
+
+--- 10.2.0.20 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1015ms
+rtt min/avg/max/mdev = 0.036/0.041/0.047/0.005 ms
+$ on hostA traceroute -n -q 1 -m 4 -w 1 10.2.0.20
+traceroute to 10.2.0.20 (10.2.0.20), 4 hops max, 60 byte packets
+ 1  10.1.0.1  0.015 ms
+ 2  10.0.21.2  0.014 ms
+ 3  10.2.0.20  0.017 ms
+
+<span class="ch" id="ch-9"># The cable comes back, the route doesn't</span>
+$ on r1 ip link set main0 up
+$ on r1 ip route show 10.2.0.0/24
+10.2.0.0/24 via 10.0.21.2 dev back0 metric 200 
+$ on r1 ip route add 10.2.0.0/24 via 10.0.12.2
+$ on hostA traceroute -n -q 1 -m 4 -w 1 10.2.0.20
+traceroute to 10.2.0.20 (10.2.0.20), 4 hops max, 60 byte packets
+ 1  10.1.0.1  0.023 ms
+ 2  10.0.12.2  0.024 ms
+ 3  10.2.0.20  0.013 ms
+
+<span class="ch" id="ch-12"># Lab exercise</span>
+$ sh exercise/lab.sh exercise
+
+LAB EXERCISE — lesson 31: static routes and a backup link
+---------------------------------------------------------
+The main cable between r1 and r2 has failed
+(main0 on r1 is down). There is a backup cable (back0),
+but hostA (10.1.0.10) still can't reach the server
+at 10.2.0.20. Two things are wrong. Fix both, so
+traffic uses the backup link in BOTH directions.
+
+Rules: change r1 and r2 only. Leave main0 on r1 down.
+       Don't touch the server.
+Tools: on NODE COMMAND, for example:
+       on r2 ip route
+       on r2 ip route get 10.1.0.10
+Check:  sh exercise/check.sh
+Answer: exercise/solution.md
+$ sh exercise/check.sh
+PASS  main0 on r1 is still down (testing the backup)
+PASS  the server's routing table is unchanged
+PASS  r1 sends traffic for 10.2.0.0/24 over the backup link
+FAIL  r2 doesn't use back0 (on r2 ip route get 10.1.0.10)
+FAIL  hostA cannot ping the server at 10.2.0.20
+
+RESULT: FAIL (2 check(s) failed)</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">The two questions from the video. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+    <section id="lab">
+      <h2>Lab exercise</h2>
+      <p class="sub">Practise it yourself in a throwaway container (lab environment, private addresses only — not production). Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/static-routes-metrics/exercise">exercise folder</a> and run <code>sh start.sh</code>. Needs podman (tested) or docker.</p>
+      <p><img src="topology.svg" alt="Lab topology" style="max-width:100%;height:auto"></p>
+      <pre><code>LAB EXERCISE — lesson 31: static routes and a backup link
+---------------------------------------------------------
+The main cable between r1 and r2 has failed
+(main0 on r1 is down). There is a backup cable (back0),
+but hostA (10.1.0.10) still can't reach the server
+at 10.2.0.20. Two things are wrong. Fix both, so
+traffic uses the backup link in BOTH directions.
+
+Rules: change r1 and r2 only. Leave main0 on r1 down.
+       Don't touch the server.
+Tools: on NODE COMMAND, for example:
+       on r2 ip route
+       on r2 ip route get 10.1.0.10
+Check:  sh exercise/check.sh
+Answer: exercise/solution.md</code></pre>
+      <p class="sub">Inside the lab, <code>sh exercise/check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/static-routes-metrics/exercise/solution.md">solution.md</a> — but try first.</p>
+    </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "r1 has routes to 10.2.0.0/24 (metric 0) and 10.2.0.128/25 (metric 200). Which one carries traffic to 10.2.0.200?", "opts": ["The /24, because its metric is lower", "The /25: the longest matching prefix wins before the metric is even compared", "Both, the traffic is split"], "a": 1, "expl": "Metrics only decide between routes with the same prefix. A longer prefix always wins.", "ch": "Quick check", "anchor": "ch-10", "t": null}, {"type": "choice", "kind": "video", "q": "A ping leaves hostA and reaches the server, but no reply comes back. Where do you look first?", "opts": ["At hostA's IP address", "At the routes back to hostA on the server's side, for example on r2 ip route get 10.1.0.10", "At the server's firewall, it's always the firewall"], "a": 1, "expl": "Every router decides each direction separately. If the request arrives, the way back is the suspect.", "ch": "Quick check", "anchor": "ch-10", "t": null}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'static-routes-metrics', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
