@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VLANs on Linux, live: a VLAN-aware bridge, 802.1Q trunk, tcpdump -e and a router on a stick — ShellProven</title>
+<meta name="description" content="We turn a Linux bridge into a VLAN-aware switch, put three PCs on access ports in two VLANs, and watch two hosts in the same subnet, on the same switch, stop seeing each other. Then one cable carries both VLANs to a router: a tagged trunk on the switch side, ip link type vlan subinterfaces on the router. Half of it fails live, and tcpdump -e shows why: the 802.1Q tag is there for one VLAN and missing for the other. We fix it and route between the VLANs, a router on a stick. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="VLANs on Linux, live: a VLAN-aware bridge, 802.1Q trunk, tcpdump -e and a router on a stick — ShellProven">
+<meta property="og:description" content="We turn a Linux bridge into a VLAN-aware switch, put three PCs on access ports in two VLANs, and watch two hosts in the same subnet, on the same switch, stop seeing each other. Then one cable carries both VLANs to a router: a tagged trunk on the switch side, ip link type vlan subinterfaces on the router. Half of it fails live, and tcpdump -e shows why: the 802.1Q tag is there for one VLAN and missing for the other. We fix it and route between the VLANs, a router on a stick. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/linux-vlan-trunk" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 32 · tested on Debian 13</span>
+    <h1>VLANs on Linux, live: a VLAN-aware bridge, 802.1Q trunk, tcpdump -e and a router on a stick</h1>
+    <p class="sub">We turn a Linux bridge into a VLAN-aware switch, put three PCs on access ports in two VLANs, and watch two hosts in the same subnet, on the same switch, stop seeing each other. Then one cable carries both VLANs to a router: a tagged trunk on the switch side, ip link type vlan subinterfaces on the router. Half of it fails live, and tcpdump -e shows why: the 802.1Q tag is there for one VLAN and missing for the other. We fix it and route between the VLANs, a router on a stick. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/linux-vlan-trunk">terminal-tutorials/linux-vlan-trunk</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># Meet the lab</span>
+$ cat exercise/topology.txt
+pc1 192.168.10.11 [eth0] --- access VLAN 10 --- [p1]
+pc2 192.168.10.12 [eth0] --- access VLAN 10 --- [p2]    sw (bridge br0)
+pc3 192.168.20.13 [eth0] --- access VLAN 20 --- [p3]
+r1  [eth0] ===== trunk: VLAN 10 + 20 tagged ===== [trunk]
+r1  eth0.10 192.168.10.1/24   eth0.20 192.168.20.1/24
+$ on sw bridge link
+3: p1@if4: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 master br0 state forwarding priority 32 cost 2 
+5: p2@if6: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 master br0 state forwarding priority 32 cost 2 
+7: p3@if8: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 master br0 state forwarding priority 32 cost 2 
+9: trunk@if10: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 master br0 state forwarding priority 32 cost 2 
+$ on pc1 ping -c 2 192.168.10.13
+PING 192.168.10.13 (192.168.10.13) 56(84) bytes of data.
+64 bytes from 192.168.10.13: icmp_seq=1 ttl=64 time=0.048 ms
+64 bytes from 192.168.10.13: icmp_seq=2 ttl=64 time=0.059 ms
+
+--- 192.168.10.13 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1027ms
+rtt min/avg/max/mdev = 0.048/0.053/0.059/0.005 ms
+
+<span class="ch" id="ch-3"># Make the bridge VLAN-aware</span>
+$ on sw ip link set br0 type bridge vlan_filtering 1
+$ on sw bridge vlan show
+port              vlan-id  
+br0               1 PVID Egress Untagged
+p1                1 PVID Egress Untagged
+p2                1 PVID Egress Untagged
+p3                1 PVID Egress Untagged
+trunk             1 PVID Egress Untagged
+$ on pc1 ping -c 1 -W 1 192.168.10.13
+PING 192.168.10.13 (192.168.10.13) 56(84) bytes of data.
+64 bytes from 192.168.10.13: icmp_seq=1 ttl=64 time=0.039 ms
+
+--- 192.168.10.13 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.039/0.039/0.039/0.000 ms
+
+<span class="ch" id="ch-4"># Access ports: one VLAN per port</span>
+$ on sw bridge vlan add dev p1 vid 10 pvid untagged
+$ on sw bridge vlan del dev p1 vid 1
+$ on sw bridge vlan add dev p2 vid 10 pvid untagged
+$ on sw bridge vlan del dev p2 vid 1
+$ on sw bridge vlan add dev p3 vid 20 pvid untagged
+$ on sw bridge vlan del dev p3 vid 1
+$ on sw bridge vlan show
+port              vlan-id  
+br0               1 PVID Egress Untagged
+p1                10 PVID Egress Untagged
+p2                10 PVID Egress Untagged
+p3                20 PVID Egress Untagged
+trunk             1 PVID Egress Untagged
+
+<span class="ch" id="ch-5"># Same switch, same subnet, no contact</span>
+$ on pc1 ping -c 1 -W 1 192.168.10.12
+PING 192.168.10.12 (192.168.10.12) 56(84) bytes of data.
+64 bytes from 192.168.10.12: icmp_seq=1 ttl=64 time=0.049 ms
+
+--- 192.168.10.12 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.049/0.049/0.049/0.000 ms
+$ on pc1 ip neigh flush all
+$ on pc1 ping -c 1 -W 1 192.168.10.13
+PING 192.168.10.13 (192.168.10.13) 56(84) bytes of data.
+
+--- 192.168.10.13 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ on pc1 ip neigh show 192.168.10.13
+192.168.10.13 dev eth0 INCOMPLETE 
+
+<span class="ch" id="ch-6"># A VLAN is its own network</span>
+$ on pc3 ip addr flush dev eth0
+$ on pc3 ip addr add 192.168.20.13/24 dev eth0
+$ on pc3 ip route add default via 192.168.20.1
+
+<span class="ch" id="ch-7"># One cable, two VLANs: the trunk</span>
+$ on sw bridge vlan del dev trunk vid 1
+$ on sw bridge vlan add dev trunk vid 10 pvid untagged
+$ on sw bridge vlan add dev trunk vid 20
+$ on sw bridge vlan show dev trunk
+port              vlan-id  
+trunk             10 PVID Egress Untagged
+                  20
+$ on r1 ip link add link eth0 name eth0.10 type vlan id 10
+$ on r1 ip link add link eth0 name eth0.20 type vlan id 20
+$ on r1 ip addr add 192.168.10.1/24 dev eth0.10
+$ on r1 ip addr add 192.168.20.1/24 dev eth0.20
+$ on r1 ip link set eth0.10 up &amp;&amp; on r1 ip link set eth0.20 up
+$ on r1 ip -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0.10@eth0     UP             192.168.10.1/24 fe80::7c9e:afff:fec9:d783/64 
+eth0.20@eth0     UP             192.168.20.1/24 fe80::7c9e:afff:fec9:d783/64 
+eth0@if9         UP             fe80::7c9e:afff:fec9:d783/64 
+$ on r1 ip -d link show eth0.20 | grep -o '802.1Q id [0-9]*'
+802.1Q id 20
+
+<span class="ch" id="ch-8"># Half of it works</span>
+$ on pc3 ping -c 1 -W 1 192.168.20.1
+PING 192.168.20.1 (192.168.20.1) 56(84) bytes of data.
+64 bytes from 192.168.20.1: icmp_seq=1 ttl=64 time=0.052 ms
+
+--- 192.168.20.1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.052/0.052/0.052/0.000 ms
+$ on pc1 ping -c 1 -W 1 192.168.10.1
+PING 192.168.10.1 (192.168.10.1) 56(84) bytes of data.
+
+--- 192.168.10.1 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ (on r1 timeout -s KILL 5 tcpdump -tlnei eth0 -c 3 arp or icmp 2&gt;/dev/null &amp; sleep 0.5; on pc1 ping -c1 -W1 192.168.10.1 &gt;/dev/null; on pc3 ping -c1 -W1 192.168.20.1 &gt;/dev/null; wait)
+52:2f:b6:91:d3:1f &gt; ff:ff:ff:ff:ff:ff, ethertype ARP (0x0806), length 42: Request who-has 192.168.10.1 tell 192.168.10.11, length 28
+22:6d:80:ea:dc:39 &gt; 7e:9e:af:c9:d7:83, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 192.168.20.13 &gt; 192.168.20.1: ICMP echo request, id 213, seq 1, length 64
+7e:9e:af:c9:d7:83 &gt; 22:6d:80:ea:dc:39, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 192.168.20.1 &gt; 192.168.20.13: ICMP echo reply, id 213, seq 1, length 64
+
+<span class="ch" id="ch-9"># Tag it the same on both ends</span>
+$ on sw bridge vlan add dev trunk vid 10
+$ on sw bridge vlan show dev trunk
+port              vlan-id  
+trunk             10
+                  20
+$ on pc1 ping -c 2 192.168.10.1
+PING 192.168.10.1 (192.168.10.1) 56(84) bytes of data.
+64 bytes from 192.168.10.1: icmp_seq=1 ttl=64 time=0.047 ms
+64 bytes from 192.168.10.1: icmp_seq=2 ttl=64 time=0.036 ms
+
+--- 192.168.10.1 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1003ms
+rtt min/avg/max/mdev = 0.036/0.041/0.047/0.005 ms
+
+<span class="ch" id="ch-10"># Router on a stick</span>
+$ on pc1 ping -c 2 192.168.20.13
+PING 192.168.20.13 (192.168.20.13) 56(84) bytes of data.
+64 bytes from 192.168.20.13: icmp_seq=1 ttl=63 time=0.042 ms
+64 bytes from 192.168.20.13: icmp_seq=2 ttl=63 time=0.086 ms
+
+--- 192.168.20.13 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1009ms
+rtt min/avg/max/mdev = 0.042/0.064/0.086/0.022 ms
+$ (on r1 timeout -s KILL 5 tcpdump -tlnei eth0 -c 4 icmp 2&gt;/dev/null &amp; sleep 0.5; on pc1 ping -c1 -W1 192.168.20.13 &gt;/dev/null; wait)
+52:2f:b6:91:d3:1f &gt; 7e:9e:af:c9:d7:83, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 192.168.10.11 &gt; 192.168.20.13: ICMP echo request, id 248, seq 1, length 64
+7e:9e:af:c9:d7:83 &gt; 22:6d:80:ea:dc:39, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 192.168.10.11 &gt; 192.168.20.13: ICMP echo request, id 248, seq 1, length 64
+22:6d:80:ea:dc:39 &gt; 7e:9e:af:c9:d7:83, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 192.168.20.13 &gt; 192.168.10.11: ICMP echo reply, id 248, seq 1, length 64
+7e:9e:af:c9:d7:83 &gt; 52:2f:b6:91:d3:1f, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 192.168.20.13 &gt; 192.168.10.11: ICMP echo reply, id 248, seq 1, length 64
+$ (on pc1 timeout -s KILL 5 tcpdump -tlnei eth0 -c 2 icmp 2&gt;/dev/null &amp; sleep 0.5; on pc1 ping -c1 -W1 192.168.20.13 &gt;/dev/null; wait)
+52:2f:b6:91:d3:1f &gt; 7e:9e:af:c9:d7:83, ethertype IPv4 (0x0800), length 98: 192.168.10.11 &gt; 192.168.20.13: ICMP echo request, id 253, seq 1, length 64
+7e:9e:af:c9:d7:83 &gt; 52:2f:b6:91:d3:1f, ethertype IPv4 (0x0800), length 98: 192.168.20.13 &gt; 192.168.10.11: ICMP echo reply, id 253, seq 1, length 64
+$ on pc1 traceroute -n -q 1 -m 3 -w 1 192.168.20.13
+traceroute to 192.168.20.13 (192.168.20.13), 3 hops max, 60 byte packets
+ 1  192.168.10.1  0.035 ms
+ 2  192.168.20.13  0.019 ms
+
+<span class="ch" id="ch-13"># Lab exercise</span>
+$ sh exercise/lab.sh exercise
+
+LAB EXERCISE — lesson 32: VLANs and a router on a stick
+-------------------------------------------------------
+The switch sw has two VLANs:
+  pc1 and pc2 in VLAN 10 (192.168.10.0/24),
+  pc3 in VLAN 20 (192.168.20.0/24).
+The router r1 is connected to the switch with ONE tagged
+trunk and should route between the VLANs. Right now no PC
+can even ping its own gateway. Two things are wrong.
+Fix both, so pc1 can ping pc3 through the router.
+
+Rules: change sw's trunk port and r1 only.
+       Keep the trunk tagged for both VLANs
+       (no untagged VLAN on it).
+       Don't touch the PCs or p1/p2/p3.
+Tools: on NODE COMMAND, for example:
+       on sw bridge vlan show
+       on r1 ip -d link
+Check:  sh exercise/check.sh
+Answer: exercise/solution.md
+$ sh exercise/check.sh
+PASS  access ports unchanged: p1, p2 VLAN 10, p3 VLAN 20
+PASS  the PCs' addresses are unchanged
+FAIL  trunk must carry only VLAN 10 and 20, both tagged
+FAIL  r1's eth0.10 isn't VLAN id 10 (on r1 ip -d link)
+FAIL  pc1 cannot ping its gateway 192.168.10.1
+FAIL  pc3 cannot ping its gateway 192.168.20.1
+FAIL  pc1 cannot ping pc3 at 192.168.20.13
+
+RESULT: FAIL (5 check(s) failed)</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">The two questions from the video. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+    <section id="lab">
+      <h2>Lab exercise</h2>
+      <p class="sub">Practise it yourself in a throwaway container (lab environment, private addresses only — not production). Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/linux-vlan-trunk/exercise">exercise folder</a> and run <code>sh start.sh</code>. Needs podman (tested) or docker.</p>
+      <p><img src="topology.svg" alt="Lab topology" style="max-width:100%;height:auto"></p>
+      <pre><code>LAB EXERCISE — lesson 32: VLANs and a router on a stick
+-------------------------------------------------------
+The switch sw has two VLANs:
+  pc1 and pc2 in VLAN 10 (192.168.10.0/24),
+  pc3 in VLAN 20 (192.168.20.0/24).
+The router r1 is connected to the switch with ONE tagged
+trunk and should route between the VLANs. Right now no PC
+can even ping its own gateway. Two things are wrong.
+Fix both, so pc1 can ping pc3 through the router.
+
+Rules: change sw's trunk port and r1 only.
+       Keep the trunk tagged for both VLANs
+       (no untagged VLAN on it).
+       Don't touch the PCs or p1/p2/p3.
+Tools: on NODE COMMAND, for example:
+       on sw bridge vlan show
+       on r1 ip -d link
+Check:  sh exercise/check.sh
+Answer: exercise/solution.md</code></pre>
+      <p class="sub">Inside the lab, <code>sh exercise/check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/linux-vlan-trunk/exercise/solution.md">solution.md</a> — but try first.</p>
+    </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "pc1 and pc3 are on the same switch, in the same subnet, but on access ports in VLAN 10 and VLAN 20. Can pc1 ping pc3?", "opts": ["Yes, they're in the same subnet", "No: the ARP broadcast stays inside VLAN 10, so pc3 never hears it", "Only if the trunk is tagged"], "a": 1, "expl": "A VLAN splits the switch into separate layer 2 networks. To cross between them, you need a router.", "ch": "Quick check", "anchor": "ch-11", "t": null}, {"type": "choice", "kind": "video", "q": "On the router's trunk, tcpdump -e shows VLAN 20 frames with \"vlan 20\", but VLAN 10 frames without any tag. The router uses eth0.10. What's wrong?", "opts": ["The router needs ip_forward", "A native VLAN mismatch: the switch sends VLAN 10 untagged, the router expects it tagged", "VLAN 10 is a reserved number"], "a": 1, "expl": "Both ends of a trunk must agree, VLAN by VLAN, on what's tagged and what isn't.", "ch": "Quick check", "anchor": "ch-11", "t": null}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'linux-vlan-trunk', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
