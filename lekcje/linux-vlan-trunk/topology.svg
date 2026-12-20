@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 420" font-family="monospace" font-size="14">
+<rect width="1100" height="420" fill="#0f172a"/>
+<line x1="120" y1="60" x2="520" y2="180" stroke="#38bdf8" stroke-width="3"/>
+<text x="320" y="108" fill="#94a3b8" text-anchor="middle">access VLAN 10</text>
+<line x1="120" y1="180" x2="520" y2="180" stroke="#38bdf8" stroke-width="3"/>
+<text x="320" y="168" fill="#94a3b8" text-anchor="middle">access VLAN 10</text>
+<line x1="120" y1="300" x2="520" y2="180" stroke="#38bdf8" stroke-width="3"/>
+<text x="320" y="264" fill="#94a3b8" text-anchor="middle">access VLAN 20</text>
+<line x1="520" y1="180" x2="930" y2="180" stroke="#38bdf8" stroke-width="3"/>
+<text x="725" y="166" fill="#94a3b8" text-anchor="middle">trunk: VLAN 10 + 20 tagged</text>
+<rect x="55" y="36" width="130" height="48" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="120" y="66" fill="#f8fafc" text-anchor="middle" font-size="18">pc1</text>
+<text x="120" y="104" fill="#a7f3d0" text-anchor="middle" font-size="13">eth0 192.168.10.11/24</text>
+<rect x="55" y="156" width="130" height="48" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="120" y="186" fill="#f8fafc" text-anchor="middle" font-size="18">pc2</text>
+<text x="120" y="224" fill="#a7f3d0" text-anchor="middle" font-size="13">eth0 192.168.10.12/24</text>
+<rect x="55" y="276" width="130" height="48" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="120" y="306" fill="#f8fafc" text-anchor="middle" font-size="18">pc3</text>
+<text x="120" y="344" fill="#a7f3d0" text-anchor="middle" font-size="13">eth0 192.168.20.13/24</text>
+<rect x="455" y="156" width="130" height="48" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="520" y="186" fill="#f8fafc" text-anchor="middle" font-size="18">sw</text>
+<text x="520" y="224" fill="#a7f3d0" text-anchor="middle" font-size="13">br0 (vlan_filtering 1)</text>
+<text x="520" y="242" fill="#a7f3d0" text-anchor="middle" font-size="13">p1 p2: VLAN 10, p3: VLAN 20</text>
+<rect x="865" y="156" width="130" height="48" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="930" y="186" fill="#f8fafc" text-anchor="middle" font-size="18">r1</text>
+<text x="930" y="224" fill="#a7f3d0" text-anchor="middle" font-size="13">eth0.10 192.168.10.1/24</text>
+<text x="930" y="242" fill="#a7f3d0" text-anchor="middle" font-size="13">eth0.20 192.168.20.1/24</text>
+<text x="1090" y="410" fill="#64748b" text-anchor="end" font-size="12">lab environment, private addresses, not production</text>
+</svg>
