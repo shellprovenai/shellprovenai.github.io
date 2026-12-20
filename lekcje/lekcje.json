@@ -279,6 +279,15 @@
    "quiz": 2,
    "pool": 0,
    "practice": false
+  },
+  {
+   "num": "32",
+   "slug": "linux-vlan-trunk",
+   "title": "VLANs on Linux, live: a VLAN-aware bridge, 802.1Q trunk, tcpdump -e and a router on a stick",
+   "youtube_id": "",
+   "quiz": 2,
+   "pool": 0,
+   "practice": false
   }
  ]
 }
