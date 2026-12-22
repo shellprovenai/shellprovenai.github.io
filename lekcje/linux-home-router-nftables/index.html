@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux as a home router: guest network, stateful nftables firewall, conntrack, SNAT vs masquerade — ShellProven</title>
+<meta name="description" content="Turn a Linux box into a small home router with two inside networks, a home LAN and a guest LAN, and one WAN port. We switch on forwarding from a sysctl file, see that a plain forwarding router lets everyone reach everyone, then load a firewall and NAT from an nftables ruleset file with nft -f. A forward policy of drop breaks the internet live, and the connection tracking table (conntrack) shows why: the replies have no rule. We add the stateful rule, keep the guest network away from the home LAN, compare SNAT to a fixed address with masquerade, hit a rule-order trap, and save the ruleset so it survives a reboot. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.">
+<link rel="icon" href="../../img/profil.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../styles.css">
+<meta property="og:title" content="Linux as a home router: guest network, stateful nftables firewall, conntrack, SNAT vs masquerade — ShellProven">
+<meta property="og:description" content="Turn a Linux box into a small home router with two inside networks, a home LAN and a guest LAN, and one WAN port. We switch on forwarding from a sysctl file, see that a plain forwarding router lets everyone reach everyone, then load a firewall and NAT from an nftables ruleset file with nft -f. A forward policy of drop breaks the internet live, and the connection tracking table (conntrack) shows why: the replies have no rule. We add the stateful rule, keep the guest network away from the home LAN, compare SNAT to a fixed address with masquerade, hit a rule-order trap, and save the ruleset so it survives a reboot. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.">
+<meta property="og:image" content="https://shellprovenai.github.io/img/profil.png">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../../"><img src="../../img/profil.png" alt="">ShellProven</a>
+  <nav class="nav"><a href="../">All lessons</a><a href="../../quiz/">Test yourself</a><a href="https://www.youtube.com/@ShellProven">YouTube</a><a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/linux-home-router-nftables" class="hide-s">Commands</a></nav>
+</div></header>
+
+<main class="wrap">
+  <div class="lesson-head">
+    <span class="kicker">Lesson 33 · tested on Debian 13</span>
+    <h1>Linux as a home router: guest network, stateful nftables firewall, conntrack, SNAT vs masquerade</h1>
+    <p class="sub">Turn a Linux box into a small home router with two inside networks, a home LAN and a guest LAN, and one WAN port. We switch on forwarding from a sysctl file, see that a plain forwarding router lets everyone reach everyone, then load a firewall and NAT from an nftables ruleset file with nft -f. A forward policy of drop breaks the internet live, and the connection tracking table (conntrack) shows why: the replies have no rule. We add the stateful rule, keep the guest network away from the home LAN, compare SNAT to a fixed address with masquerade, hit a rule-order trap, and save the ruleset so it survives a reboot. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.</p>
+  </div>
+
+  <div class="video" id="video" data-yt="">
+    <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
+  </div>
+
+  <section>
+      <h2>Commands</h2>
+      <p class="sub">Exactly as run in the video. Full folder with setup script and log: <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/linux-home-router-nftables">terminal-tutorials/linux-home-router-nftables</a>.</p>
+      <pre class="cmds"><code><span class="ch" id="ch-2"># Meet the lab</span>
+$ cat exercise/topology.txt
+pc    192.168.10.10 [eth0] -- home LAN 192.168.10.0/24 -- [lan0]   gw
+guest 192.168.20.50 [eth0] -- guest  192.168.20.0/24 -- [guest0] gw
+gw    203.0.113.2  [wan0] -- WAN 203.0.113.0/24 -- [eth0] 203.0.113.1 isp
+isp   198.51.100.80 [lo] = a web server on port 80 ("the internet")
+$ on gw ip -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+lan0@if4         UP             192.168.10.1/24 fe80::b0cc:53ff:febb:51e7/64 
+guest0@if6       UP             192.168.20.1/24 fe80::30ec:7cff:fe11:9b83/64 
+wan0@if7         UP             203.0.113.2/24 fe80::a82f:1bff:fe85:34da/64 
+
+<span class="ch" id="ch-3"># Forwarding on, from a file</span>
+$ cat exercise/99-router.conf
+# /etc/sysctl.d/99-router.conf — make this machine a router (applied at boot)
+net.ipv4.ip_forward = 1
+$ on gw sysctl -p exercise/99-router.conf
+net.ipv4.ip_forward = 1
+$ on pc ping -c 1 -W 1 198.51.100.80
+PING 198.51.100.80 (198.51.100.80) 56(84) bytes of data.
+
+--- 198.51.100.80 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ on isp ip route add 192.168.0.0/16 via 203.0.113.2
+$ on isp ping -c 2 192.168.10.10
+PING 192.168.10.10 (192.168.10.10) 56(84) bytes of data.
+64 bytes from 192.168.10.10: icmp_seq=1 ttl=63 time=0.033 ms
+64 bytes from 192.168.10.10: icmp_seq=2 ttl=63 time=0.043 ms
+
+--- 192.168.10.10 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1005ms
+rtt min/avg/max/mdev = 0.033/0.038/0.043/0.005 ms
+$ on guest ping -c 1 192.168.10.10
+PING 192.168.10.10 (192.168.10.10) 56(84) bytes of data.
+64 bytes from 192.168.10.10: icmp_seq=1 ttl=63 time=0.034 ms
+
+--- 192.168.10.10 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.034/0.034/0.034/0.000 ms
+
+<span class="ch" id="ch-4"># A ruleset in a file</span>
+$ cat exercise/router.nft
+#!/usr/sbin/nft -f
+# router.nft: home router, two LANs and one WAN (lab)
+flush ruleset
+
+table inet filter {
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+    iifname "lan0" oifname "wan0" accept
+    iifname "guest0" oifname "wan0" accept
+    counter comment "dropped by policy"
+  }
+}
+
+table ip nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat;
+    oifname "wan0" masquerade
+  }
+}
+$ on gw nft -c -f exercise/router.nft
+$ on gw nft -f exercise/router.nft
+$ on isp ping -c 1 -W 1 192.168.10.10
+PING 192.168.10.10 (192.168.10.10) 56(84) bytes of data.
+
+--- 192.168.10.10 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ on guest ping -c 1 -W 1 192.168.10.10
+PING 192.168.10.10 (192.168.10.10) 56(84) bytes of data.
+
+--- 192.168.10.10 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+
+<span class="ch" id="ch-5"># The internet is broken</span>
+$ on pc ping -c 1 -W 1 198.51.100.80
+PING 198.51.100.80 (198.51.100.80) 56(84) bytes of data.
+
+--- 198.51.100.80 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ (on isp timeout -s KILL 5 tcpdump -lni eth0 -c 2 icmp 2&gt;/dev/null &amp; sleep 0.5; on pc ping -c1 -W1 198.51.100.80 &gt;/dev/null; wait)
+00:29:30.449695 IP 203.0.113.2 &gt; 198.51.100.80: ICMP echo request, id 145, seq 1, length 64
+00:29:30.449706 IP 198.51.100.80 &gt; 203.0.113.2: ICMP echo reply, id 145, seq 1, length 64
+$ on gw nft list chain inet filter forward
+table inet filter {
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		iifname "lan0" oifname "wan0" accept
+		iifname "guest0" oifname "wan0" accept
+		counter packets 4 bytes 336 comment "dropped by policy"
+	}
+}
+
+<span class="ch" id="ch-6"># Connection tracking</span>
+$ on pc ping -c1 -W1 198.51.100.80 &gt;/dev/null; on gw conntrack -L | sed 's/ src=/\n    src=/2'
+conntrack v1.4.8 (conntrack-tools): 3 flow entries have been shown.
+icmp     1 26 src=192.168.10.10 dst=198.51.100.80 type=8 code=0 id=145
+    src=198.51.100.80 dst=203.0.113.2 type=0 code=0 id=145 mark=0 use=1
+icmp     1 25 src=192.168.10.10 dst=198.51.100.80 type=8 code=0 id=140
+    src=198.51.100.80 dst=203.0.113.2 type=0 code=0 id=140 mark=0 use=1
+icmp     1 28 src=192.168.10.10 dst=198.51.100.80 type=8 code=0 id=160
+    src=198.51.100.80 dst=203.0.113.2 type=0 code=0 id=160 mark=0 use=1
+$ on gw head -n 1 /proc/net/nf_conntrack | cut -c 1-74
+ipv4     2 icmp     1 26 src=192.168.10.10 dst=198.51.100.80 type=8 code=0
+$ on gw nft insert rule inet filter forward ct state established,related accept
+$ on gw nft list chain inet filter forward
+table inet filter {
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state established,related accept
+		iifname "lan0" oifname "wan0" accept
+		iifname "guest0" oifname "wan0" accept
+		counter packets 5 bytes 420 comment "dropped by policy"
+	}
+}
+$ on pc ping -c 2 198.51.100.80
+PING 198.51.100.80 (198.51.100.80) 56(84) bytes of data.
+64 bytes from 198.51.100.80: icmp_seq=1 ttl=63 time=0.044 ms
+64 bytes from 198.51.100.80: icmp_seq=2 ttl=63 time=0.081 ms
+
+--- 198.51.100.80 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1032ms
+rtt min/avg/max/mdev = 0.044/0.062/0.081/0.018 ms
+
+<span class="ch" id="ch-7"># A real connection in the table</span>
+$ on pc nc -zv -w 2 198.51.100.80 80
+Connection to 198.51.100.80 80 port [tcp/*] succeeded!
+$ on gw conntrack -L -p tcp | sed 's/ src=/\n    src=/2'
+conntrack v1.4.8 (conntrack-tools): 1 flow entries have been shown.
+tcp      6 119 TIME_WAIT src=192.168.10.10 dst=198.51.100.80 sport=52432 dport=80
+    src=198.51.100.80 dst=203.0.113.2 sport=80 dport=52432 [ASSURED] mark=0 use=1
+
+<span class="ch" id="ch-8"># Who may start a connection</span>
+$ on isp ping -c 1 -W 1 192.168.10.10
+PING 192.168.10.10 (192.168.10.10) 56(84) bytes of data.
+
+--- 192.168.10.10 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ on guest ping -c 1 -W 1 192.168.10.10
+PING 192.168.10.10 (192.168.10.10) 56(84) bytes of data.
+
+--- 192.168.10.10 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+$ on guest ping -c 1 198.51.100.80
+PING 198.51.100.80 (198.51.100.80) 56(84) bytes of data.
+64 bytes from 198.51.100.80: icmp_seq=1 ttl=63 time=0.047 ms
+
+--- 198.51.100.80 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.047/0.047/0.047/0.000 ms
+
+<span class="ch" id="ch-9"># SNAT to a fixed address</span>
+$ on gw ip addr add 203.0.113.3/24 dev wan0
+$ on gw nft add rule ip nat postrouting oifname "wan0" ip saddr 192.168.20.0/24 snat to 203.0.113.3
+$ on guest nc -zv -w 2 198.51.100.80 80
+Connection to 198.51.100.80 80 port [tcp/*] succeeded!
+$ on gw conntrack -L -p tcp -s 192.168.20.50 | sed 's/ src=/\n    src=/2'
+conntrack v1.4.8 (conntrack-tools): 1 flow entries have been shown.
+tcp      6 119 TIME_WAIT src=192.168.20.50 dst=198.51.100.80 sport=39496 dport=80
+    src=198.51.100.80 dst=203.0.113.2 sport=80 dport=39496 [ASSURED] mark=0 use=1
+$ on gw nft -a list chain ip nat postrouting
+table ip nat {
+	chain postrouting { # handle 1
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "wan0" masquerade # handle 2
+		oifname "wan0" ip saddr 192.168.20.0/24 snat to 203.0.113.3 # handle 3
+	}
+}
+$ on gw nft delete rule ip nat postrouting handle 3
+$ on gw nft insert rule ip nat postrouting oifname "wan0" ip saddr 192.168.20.0/24 snat to 203.0.113.3
+$ on guest nc -zv -w 2 198.51.100.80 80
+Connection to 198.51.100.80 80 port [tcp/*] succeeded!
+$ on gw conntrack -L -p tcp -s 192.168.20.50 | sed 's/ src=/\n    src=/2'
+conntrack v1.4.8 (conntrack-tools): 2 flow entries have been shown.
+tcp      6 119 TIME_WAIT src=192.168.20.50 dst=198.51.100.80 sport=39498 dport=80
+    src=198.51.100.80 dst=203.0.113.3 sport=80 dport=39498 [ASSURED] mark=0 use=1
+tcp      6 119 TIME_WAIT src=192.168.20.50 dst=198.51.100.80 sport=39496 dport=80
+    src=198.51.100.80 dst=203.0.113.2 sport=80 dport=39496 [ASSURED] mark=0 use=1
+
+<span class="ch" id="ch-10"># Make it survive a reboot</span>
+$ (echo 'flush ruleset'; on gw nft list ruleset) &gt; /etc/nftables.conf
+$ on gw nft flush ruleset
+$ on gw nft -f /etc/nftables.conf
+$ on gw nft list ruleset
+table inet filter {
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state established,related accept
+		iifname "lan0" oifname "wan0" accept
+		iifname "guest0" oifname "wan0" accept
+		counter packets 7 bytes 588 comment "dropped by policy"
+	}
+}
+table ip nat {
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "wan0" ip saddr 192.168.20.0/24 snat to 203.0.113.3
+		oifname "wan0" masquerade
+	}
+}
+$ on guest ping -c 1 198.51.100.80
+PING 198.51.100.80 (198.51.100.80) 56(84) bytes of data.
+64 bytes from 198.51.100.80: icmp_seq=1 ttl=63 time=0.043 ms
+
+--- 198.51.100.80 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.043/0.043/0.043/0.000 ms
+
+<span class="ch" id="ch-13"># Lab exercise</span>
+$ sh exercise/lab.sh exercise
+
+LAB EXERCISE — lesson 33: a Linux router with a guest LAN
+---------------------------------------------------------
+gw is the router:
+  home LAN  (pc, 192.168.10.10)
+  guest LAN (guest, 192.168.20.50)
+  WAN to isp (web server 198.51.100.80)
+Forwarding, NAT and a firewall are set up, but two things
+are wrong: pc can't reach the web server, and the guest
+network is not as isolated as it should be. Fix both.
+
+Goal:  pc and guest reach 198.51.100.80;
+       guest must NOT reach the home LAN;
+       nothing from the WAN may open a connection
+       into the LANs.
+Rules: change gw only. Keep the forward policy drop.
+       Don't touch isp.
+Tools: on gw nft list ruleset
+       on gw conntrack -L
+       on pc ping ...
+Check:  sh exercise/check.sh
+Answer: exercise/solution.md
+$ sh exercise/check.sh
+PASS  isp's routing table is unchanged
+PASS  gw forwards packets (ip_forward = 1)
+PASS  the forward chain still has policy drop
+PASS  NAT (masquerade) on wan0 is still there
+FAIL  pc cannot ping 198.51.100.80
+FAIL  guest cannot ping 198.51.100.80
+PASS  guest cannot reach the home LAN
+PASS  the WAN cannot reach the home LAN
+
+RESULT: FAIL (2 check(s) failed)</code></pre>
+  </section>
+  <section class="quiz" id="quiz">
+      <h2>Quiz</h2>
+      <p class="sub">The two questions from the video. Your first answer to each question counts. Checked in your browser; your result is saved only in this browser — nothing is sent anywhere.</p>
+      <div id="quiz-root"><noscript>The quiz needs JavaScript.</noscript></div>
+  </section>
+    <section id="lab">
+      <h2>Lab exercise</h2>
+      <p class="sub">Practise it yourself in a throwaway container (lab environment, private addresses only — not production). Download the <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/linux-home-router-nftables/exercise">exercise folder</a> and run <code>sh start.sh</code>. Needs podman (tested) or docker.</p>
+      <p><img src="topology.svg" alt="Lab topology" style="max-width:100%;height:auto"></p>
+      <pre><code>LAB EXERCISE — lesson 33: a Linux router with a guest LAN
+---------------------------------------------------------
+gw is the router:
+  home LAN  (pc, 192.168.10.10)
+  guest LAN (guest, 192.168.20.50)
+  WAN to isp (web server 198.51.100.80)
+Forwarding, NAT and a firewall are set up, but two things
+are wrong: pc can't reach the web server, and the guest
+network is not as isolated as it should be. Fix both.
+
+Goal:  pc and guest reach 198.51.100.80;
+       guest must NOT reach the home LAN;
+       nothing from the WAN may open a connection
+       into the LANs.
+Rules: change gw only. Keep the forward policy drop.
+       Don't touch isp.
+Tools: on gw nft list ruleset
+       on gw conntrack -L
+       on pc ping ...
+Check:  sh exercise/check.sh
+Answer: exercise/solution.md</code></pre>
+      <p class="sub">Inside the lab, <code>sh exercise/check.sh</code> tells you when you are done. Stuck? <a href="https://github.com/shellprovenai/terminal-tutorials/tree/main/linux-home-router-nftables/exercise/solution.md">solution.md</a> — but try first.</p>
+    </section>
+
+  <section>
+    <div class="note">
+      <img src="../../img/profil.png" alt="">
+      <p><strong>Transparency.</strong> Script and narration made with AI, human-reviewed. The robot and the dog are AI-generated cartoon characters. The commands and their output are real runs in a container.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>© ShellProven · <a href="../../privacy.html">Privacy policy</a></span>
+  <span><a href="https://www.youtube.com/@ShellProven">YouTube</a> · <a href="https://github.com/shellprovenai">GitHub</a></span>
+</div></footer>
+
+<script id="quiz-data" type="application/json">[{"type": "choice", "kind": "video", "q": "The forward policy is drop and the only rule is iifname \"lan0\" oifname \"wan0\" accept. Pings leave, replies never arrive. Why?", "opts": ["Masquerade is missing, the server can't reply", "The replies come in on wan0 and no rule accepts them: add ct state established,related accept", "The policy drop also blocks traffic going out"], "a": 1, "expl": "We saw the reply reach the router and die there. The stateful rule lets back in only what belongs to a connection that started inside.", "ch": "Quick check", "anchor": "ch-11", "t": null}, {"type": "choice", "kind": "video", "q": "A nat chain has masquerade for wan0 first, then snat to 203.0.113.3 for the guest network. Which address do new guest connections get?", "opts": ["203.0.113.3, because the snat rule is more specific", "The masquerade address, 203.0.113.2: the first matching rule wins", "Both, one for each direction"], "a": 1, "expl": "nftables doesn't look for the most specific rule. It stops at the first one that decides. That's why our snat rule went to the top.", "ch": "Quick check", "anchor": "ch-11", "t": null}]</script>
+<script src="../../sp.js"></script>
+<script>
+(function(){
+  // video embed (only when the ID is known) — youtube-nocookie keeps the page free of tracking cookies
+  var v=document.getElementById('video'), id=v.getAttribute('data-yt');
+  function embed(t,play){ v.innerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+id+(t!=null?'?start='+t+(play?'&autoplay=1':''):'')+'" title="Lesson video" allow="encrypted-media; picture-in-picture; autoplay" allowfullscreen loading="lazy"></iframe>'; }
+  if(id){ embed(); }
+  var qs=[]; try{ qs=JSON.parse(document.getElementById('quiz-data').textContent)||[]; }catch(e){}
+  if(!window.SP||!qs.length) return;
+  SP.quiz({root:document.getElementById('quiz-root'), questions:qs, id:'linux-home-router-nftables', review:function(q){
+    var out=[];
+    if(id&&q.t!=null) out.push({href:'#video', text:'▶ video at '+SP.fmtT(q.t), onclick:function(e){ e.preventDefault(); embed(q.t,true); v.scrollIntoView({behavior:'smooth'}); }});
+    if(q.anchor) out.push({href:'#'+q.anchor, text:'commands: '+q.ch});
+    return out;
+  }});
+})();
+</script>
+</body>
+</html>
