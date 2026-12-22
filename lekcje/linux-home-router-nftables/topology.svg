@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 360" font-family="monospace" font-size="14">
+<rect width="1100" height="360" fill="#0f172a"/>
+<line x1="110" y1="80" x2="520" y2="165" stroke="#38bdf8" stroke-width="3"/>
+<text x="315" y="110" fill="#94a3b8" text-anchor="middle">home LAN 192.168.10.0/24</text>
+<line x1="110" y1="250" x2="520" y2="165" stroke="#38bdf8" stroke-width="3" stroke-dasharray="8 6"/>
+<text x="315" y="237" fill="#94a3b8" text-anchor="middle">guest 192.168.20.0/24</text>
+<line x1="520" y1="165" x2="940" y2="165" stroke="#38bdf8" stroke-width="3"/>
+<text x="730" y="151" fill="#94a3b8" text-anchor="middle">WAN 203.0.113.0/24</text>
+<rect x="45" y="56" width="130" height="48" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="110" y="86" fill="#f8fafc" text-anchor="middle" font-size="18">pc</text>
+<text x="110" y="124" fill="#a7f3d0" text-anchor="middle" font-size="13">eth0 192.168.10.10/24</text>
+<rect x="45" y="226" width="130" height="48" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="110" y="256" fill="#f8fafc" text-anchor="middle" font-size="18">guest</text>
+<text x="110" y="294" fill="#a7f3d0" text-anchor="middle" font-size="13">eth0 192.168.20.50/24</text>
+<rect x="455" y="141" width="130" height="48" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="520" y="171" fill="#f8fafc" text-anchor="middle" font-size="18">gw</text>
+<text x="520" y="209" fill="#a7f3d0" text-anchor="middle" font-size="13">lan0 192.168.10.1/24</text>
+<text x="520" y="227" fill="#a7f3d0" text-anchor="middle" font-size="13">guest0 192.168.20.1/24</text>
+<text x="520" y="245" fill="#a7f3d0" text-anchor="middle" font-size="13">wan0 203.0.113.2/24</text>
+<text x="520" y="263" fill="#a7f3d0" text-anchor="middle" font-size="13">(+ 203.0.113.3 for SNAT)</text>
+<rect x="875" y="141" width="130" height="48" rx="10" fill="#1e293b" stroke="#e2e8f0"/>
+<text x="940" y="171" fill="#f8fafc" text-anchor="middle" font-size="18">isp</text>
+<text x="940" y="209" fill="#a7f3d0" text-anchor="middle" font-size="13">eth0 203.0.113.1/24</text>
+<text x="940" y="227" fill="#a7f3d0" text-anchor="middle" font-size="13">lo 198.51.100.80 (web :80)</text>
+<text x="1090" y="350" fill="#64748b" text-anchor="end" font-size="12">lab environment, private addresses, not production</text>
+</svg>
