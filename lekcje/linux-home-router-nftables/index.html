@@ -26,7 +26,7 @@
     <p class="sub">Turn a Linux box into a small home router with two inside networks, a home LAN and a guest LAN, and one WAN port. We switch on forwarding from a sysctl file, see that a plain forwarding router lets everyone reach everyone, then load a firewall and NAT from an nftables ruleset file with nft -f. A forward policy of drop breaks the internet live, and the connection tracking table (conntrack) shows why: the replies have no rule. We add the stateful rule, keep the guest network away from the home LAN, compare SNAT to a fixed address with masquerade, hit a rule-order trap, and save the ruleset so it survives a reboot. Lab environment, private addresses only, not production. Ends with a lab exercise you can run yourself with one command.</p>
   </div>
 
-  <div class="video" id="video" data-yt="">
+  <div class="video" id="video" data-yt="PNPTq7bnDLo">
     <div class="ph">Video coming soon — <a href="https://www.youtube.com/@ShellProven" style="margin-left:6px">@ShellProven</a></div>
   </div>
 
